@@ -2,18 +2,6 @@ import type { PaymentRecord, Store } from './store';
 
 export const SEARCH_LIMIT = 10;
 
-/** The search accepts any run of digits from anywhere in the RRN. Returns null if there are none. */
-export function digitsOnly(text: string): string | null {
-  const digits = text.replace(/\D/g, '');
-  return digits.length > 0 ? digits : null;
-}
-
-export function findOpenPayments(store: Store, text: string): PaymentRecord[] {
-  const digits = digitsOnly(text);
-  if (!digits) return [];
-  return store.searchOpen(digits, SEARCH_LIMIT);
-}
-
 /**
  * Reads a time typed as four digits (hours then minutes: "2041" → 20:41). "20:41" also works.
  * Returns null for anything else.

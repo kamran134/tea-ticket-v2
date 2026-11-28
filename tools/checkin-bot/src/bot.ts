@@ -2,7 +2,6 @@ import { Bot, InlineKeyboard } from 'grammy';
 import { parseStatement, quantityFor } from './statement';
 import {
   findOpenByTime,
-  findOpenPayments,
   markAllPassed,
   markPassedCount,
   parsePassedCount,
@@ -23,11 +22,9 @@ export interface BotDeps {
 }
 
 const HELP = [
-  'Пришлите RRN или любые цифры из него, и я покажу совпадения.',
+  'Введите 4 цифры: часы и минуты оплаты, например 2041.',
   '',
   '/upload — загрузить выписку (CSV или Excel)',
-  '/time — искать по времени оплаты: 4 цифры, часы и минуты (например 2041)',
-  '/rrn — искать по RRN (режим по умолчанию)',
   '/cancel — отменить текущий шаг',
 ].join('\n');
 
@@ -59,8 +56,6 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
   const bot = new Bot(token);
   // One step per chat. Lost on restart, which is fine for a manual workflow.
   const pending = new Map<number, PendingStep>();
-  // Plain text is an RRN search unless the chat switched to time search with /time.
-  const searchMode = new Map<number, 'rrn' | 'time'>();
 
   // Ignore everyone not on the list, without replying, so the bot does not reveal itself.
   bot.use(async (ctx, next) => {
@@ -70,16 +65,6 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
   });
 
   bot.command(['start', 'help'], ctx => ctx.reply(HELP));
-
-  bot.command('time', ctx => {
-    searchMode.set(ctx.chat.id, 'time');
-    return ctx.reply('Режим поиска по времени. Введите 4 цифры: часы и минуты, например 2041.');
-  });
-
-  bot.command('rrn', ctx => {
-    searchMode.set(ctx.chat.id, 'rrn');
-    return ctx.reply('Режим поиска по RRN. Введите RRN или любые его цифры.');
-  });
 
   bot.command('cancel', ctx => {
     pending.delete(ctx.chat.id);
@@ -179,23 +164,11 @@ ${formatPayment(result.payment)}`);
       return ctx.reply('Эта запись уже закрыта или не найдена.');
     }
 
-    if (searchMode.get(chatId) === 'time') {
-      const hhmm = parseTimeQuery(text);
-      if (!hhmm) return ctx.reply('Нужно 4 цифры: часы и минуты, например 2041.');
-      const timeMatches = findOpenByTime(store, hhmm);
-      if (timeMatches.length === 0) {
-        return ctx.reply(`Оплат в ${hhmm} среди открытых нет.`);
-      }
-      for (const payment of timeMatches) {
-        await ctx.reply(formatPayment(payment), { reply_markup: paymentKeyboard(payment) });
-      }
-      return;
-    }
-
-    // Default: any text is a search over open payments by RRN.
-    const matches = findOpenPayments(store, text);
+    const hhmm = parseTimeQuery(text);
+    if (!hhmm) return ctx.reply('Нужно 4 цифры: часы и минуты, например 2041.');
+    const matches = findOpenByTime(store, hhmm);
     if (matches.length === 0) {
-      return ctx.reply('Совпадений нет. Проверьте цифры или загрузите выписку (/upload).');
+      return ctx.reply(`Оплат в ${hhmm} среди открытых нет.`);
     }
     for (const payment of matches) {
       await ctx.reply(formatPayment(payment), { reply_markup: paymentKeyboard(payment) });

@@ -128,18 +128,7 @@ export class Store {
     return row ? toRecord(row) : null;
   }
 
-  /** Open payments whose RRN contains the digits, newest first. */
-  searchOpen(digits: string, limit: number): PaymentRecord[] {
-    const rows = this.db.prepare(`
-      SELECT * FROM payments
-      WHERE closed = 0 AND instr(rrn, ?) > 0
-      ORDER BY paid_at DESC, rrn
-      LIMIT ?
-    `).all(digits, limit) as unknown as PaymentRow[];
-    return rows.map(toRecord);
-  }
-
-  /** All open payments, oldest first. Used for lookups that cannot use the RRN index. */
+  /** All open payments, oldest first. Lookups by time filter this list. */
   listOpen(): PaymentRecord[] {
     const rows = this.db.prepare(`
       SELECT * FROM payments WHERE closed = 0 ORDER BY paid_at, rrn

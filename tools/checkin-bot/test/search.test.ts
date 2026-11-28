@@ -2,10 +2,8 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store';
 import {
-  digitsOnly,
   extractHhmm,
   findOpenByTime,
-  findOpenPayments,
   markAllPassed,
   markPassedCount,
   parsePassedCount,
@@ -25,22 +23,32 @@ beforeEach(() => {
   ]);
 });
 
-describe('search', () => {
-  it('matches digits from anywhere in the RRN', () => {
-    assert.equal(digitsOnly(' 3456 '), '3456');
-    assert.deepEqual(findOpenPayments(store, '789').map(p => p.rrn), ['123456789012']);
-    assert.deepEqual(findOpenPayments(store, '222').map(p => p.rrn).sort(), ['555444333222', '999000111222']);
-    assert.deepEqual(findOpenPayments(store, 'abc'), []);
+describe('time search', () => {
+  it('finds open payments by the minute they were made, across days', () => {
+    store.upsertPayments([
+      { rrn: '111111111111', amount: 20, quantity: 1, needsReview: false, paidAt: '2026-11-28 20:27:42', description: '' },
+      { rrn: '222222222222', amount: 40, quantity: 2, needsReview: false, paidAt: '2026-11-29 20:27:05', description: '' },
+      { rrn: '333333333333', amount: 60, quantity: 3, needsReview: false, paidAt: '2026-11-28 20:41:21', description: '' },
+    ]);
+    assert.deepEqual(findOpenByTime(store, '20:27').map(p => p.rrn).sort(), ['111111111111', '222222222222']);
+    assert.deepEqual(findOpenByTime(store, '20:41').map(p => p.rrn), ['333333333333']);
+    assert.deepEqual(findOpenByTime(store, '09:00'), []);
   });
 
   it('removes a payment from search once everyone has passed', () => {
-    markAllPassed(store, '555444333222', TG_ID);
-    assert.deepEqual(findOpenPayments(store, '555').map(p => p.rrn), []);
+    store.upsertPayments([
+      { rrn: '444444444444', amount: 20, quantity: 1, needsReview: false, paidAt: '2026-11-28 21:00:00', description: '' },
+    ]);
+    markAllPassed(store, '444444444444', TG_ID);
+    assert.deepEqual(findOpenByTime(store, '21:00'), []);
   });
 
   it('keeps a partly attended payment in search', () => {
-    markPassedCount(store, '123456789012', 2, TG_ID);
-    const [found] = findOpenPayments(store, '123');
+    store.upsertPayments([
+      { rrn: '555555555555', amount: 80, quantity: 4, needsReview: false, paidAt: '2026-11-28 21:05:00', description: '' },
+    ]);
+    markPassedCount(store, '555555555555', 2, TG_ID);
+    const [found] = findOpenByTime(store, '21:05');
     assert.equal(found.attended, 2);
     assert.equal(found.closed, false);
   });
@@ -97,7 +105,7 @@ describe('parsePassedCount', () => {
   });
 });
 
-describe('time search', () => {
+describe('parseTimeQuery', () => {
   it('reads four digits as hours and minutes, with or without a colon', () => {
     assert.equal(parseTimeQuery('2041'), '20:41');
     assert.equal(parseTimeQuery('20:41'), '20:41');
