@@ -60,19 +60,3 @@ export function markPassedCount(store: Store, rrn: string, passed: number, tgId:
 
 export const SEARCH_BUTTON = '🔍 Поиск';
 export const STATS_BUTTON = '📊 Статистика';
-
-export function formatStats(stats: {
-  payments: number;
-  closedPayments: number;
-  tickets: number;
-  passed: number;
-  remaining: number;
-}): string {
-  const lines = [
-    `Оплат в выписке: ${stats.payments} (закрыто полностью: ${stats.closedPayments})`,
-    `Билетов всего: ${stats.tickets}`,
-    `Прошло: ${stats.passed}`,
-    `Осталось: ${stats.remaining}`,
-  ];
-  return lines.join('\n');
-}

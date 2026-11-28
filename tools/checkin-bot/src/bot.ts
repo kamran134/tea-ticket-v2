@@ -1,10 +1,10 @@
 import { Bot, InlineKeyboard, Keyboard } from 'grammy';
+import { escapeHtml, formatHelp, formatPayment, formatStats, formatTimeHeader } from './format';
 import { parseStatement, quantityFor } from './statement';
 import {
   SEARCH_BUTTON,
   STATS_BUTTON,
   findOpenByTime,
-  formatStats,
   markAllPassed,
   markPassedCount,
   parsePassedCount,
@@ -26,24 +26,6 @@ export interface BotDeps {
 
 const MENU = new Keyboard().text(SEARCH_BUTTON).text(STATS_BUTTON).resized().persistent();
 
-const HELP = [
-  'Введите 4 цифры: часы и минуты оплаты, например 2041.',
-  '',
-  '/upload — загрузить выписку (CSV или Excel)',
-  '/stats — статистика: прошло и осталось',
-  '/reset — сбросить отметки «прошли» у всех оплат',
-  '/cancel — отменить текущий шаг',
-].join('\n');
-
-export function formatPayment(p: PaymentRecord): string {
-  const status = p.closed
-    ? 'закрыт'
-    : `прошло ${p.attended} из ${p.quantity}`;
-  const warn = p.needsReview ? ' ⚠️ сумма не делится на цену билета' : '';
-  const when = p.paidAt ?? 'дата не указана';
-  return `Оплата: ${when}
-RRN ${p.rrn}\nСумма ${p.amount} ₼ · билетов ${p.quantity} · ${status}${warn}`;
-}
 
 function paymentKeyboard(p: PaymentRecord): InlineKeyboard {
   return new InlineKeyboard()
@@ -63,9 +45,15 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
   const bot = new Bot(token);
   // Every message the bot sends gets the menu buttons unless it already has its own keyboard,
   // so the Search and Statistics buttons stay on screen after each answer.
+  // Telegram HTML is the default for every bot message, so cards can use bold and code.
   bot.api.config.use(async (prev, method, payload, signal) => {
-    if (method === 'sendMessage' && !('reply_markup' in payload && payload.reply_markup)) {
-      return prev(method, { ...payload, reply_markup: MENU }, signal);
+    if (method === 'sendMessage') {
+      const withDefaults = {
+        parse_mode: 'HTML' as const,
+        ...payload,
+        ...('reply_markup' in payload && payload.reply_markup ? {} : { reply_markup: MENU }),
+      };
+      return prev(method, withDefaults, signal);
     }
     return prev(method, payload, signal);
   });
@@ -79,7 +67,7 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
     await next();
   });
 
-  bot.command(['start', 'help'], ctx => ctx.reply(HELP, { reply_markup: MENU }));
+  bot.command(['start', 'help'], ctx => ctx.reply(formatHelp(), { reply_markup: MENU }));
 
   bot.command('stats', ctx => ctx.reply(formatStats(store.stats()), { reply_markup: MENU }));
 
@@ -114,7 +102,7 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
       return ctx.reply('Какая цена одного билета, ₼? Например: 20');
     } catch (err) {
       pending.delete(ctx.chat.id);
-      return ctx.reply(`Не получилось прочитать файл: ${(err as Error).message}`);
+      return ctx.reply(`Не получилось прочитать файл: ${escapeHtml((err as Error).message)}`);
     }
   });
 
@@ -173,12 +161,12 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
         const result = store.upsertPayments(inputs);
         const review = inputs.filter(i => i.needsReview).length;
         return ctx.reply(
-          `Загружено из ${step.fileName}: новых ${result.inserted}, обновлено ${result.updated}, пропущено строк без RRN или суммы ${parsed.skipped}, неуспешных и возвратов ${parsed.notPaid}.` +
+          `Загружено из ${escapeHtml(step.fileName)}: новых ${result.inserted}, обновлено ${result.updated}, пропущено строк без RRN или суммы ${parsed.skipped}, неуспешных и возвратов ${parsed.notPaid}.` +
           (review > 0 ? `\nНа проверку (сумма не делится на цену): ${review}.` : '') +
           '\nТеперь ищите по RRN.',
         );
       } catch (err) {
-        return ctx.reply(`Не удалось сохранить выписку: ${(err as Error).message}`);
+        return ctx.reply(`Не удалось сохранить выписку: ${escapeHtml((err as Error).message)}`);
       }
     }
 
@@ -207,9 +195,7 @@ ${formatPayment(result.payment)}`);
     const hhmm = parseTimeQuery(text);
     if (!hhmm) return ctx.reply('Нужно 4 цифры: часы и минуты, например 2041.', { reply_markup: MENU });
     const matches = findOpenByTime(store, hhmm);
-    if (matches.length === 0) {
-      return ctx.reply(`Оплат в ${hhmm} среди открытых нет.`);
-    }
+    await ctx.reply(formatTimeHeader(hhmm, matches.length));
     for (const payment of matches) {
       await ctx.reply(formatPayment(payment), { reply_markup: paymentKeyboard(payment) });
     }

@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/store';
-import { formatStats, markAllPassed, markPassedCount } from '../src/search';
+import { markAllPassed, markPassedCount } from '../src/search';
+import { formatStats } from '../src/format';
 
 describe('door statistics', () => {
   it('counts tickets, passed and remaining across all payments', () => {
