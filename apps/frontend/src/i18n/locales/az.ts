@@ -80,7 +80,7 @@ const az = {
     paidCheckbox: 'Təsdiq edirəm ki, bileti linklə ödəmişəm',
     paidButton: 'Ödənildi',
     confirming: 'Göndərilir...',
-    confirmedThanks: 'Təşəkkür edirik! Təşkilatçı ödənişi çek üzrə yoxlayacaq.',
+    confirmedThanks: 'Təşəkkür edirik, sizi gözləyirik!',
     confirmFailed: 'Göndərmək mümkün olmadı. Yenidən cəhd edin.',
     another: 'Başqa say seçmək',
   },

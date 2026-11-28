@@ -80,7 +80,7 @@ const en = {
     paidCheckbox: 'I confirm that I have paid for the ticket via the link',
     paidButton: 'Paid',
     confirming: 'Sending...',
-    confirmedThanks: 'Thank you! The organizer will check the payment against your receipt.',
+    confirmedThanks: 'Thank you, we are waiting for you!',
     confirmFailed: 'Could not send. Please try again.',
     another: 'Choose a different quantity',
   },
