@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { Store } from '../src/store';
 import {
   digitsOnly,
+  extractHhmm,
+  findOpenByTime,
   findOpenPayments,
   markAllPassed,
   markPassedOutOf,
   parsePassedOutOf,
+  parseTimeQuery,
 } from '../src/search';
 
 const TG_ID = 42;
@@ -96,5 +99,36 @@ describe('parsePassedOutOf', () => {
     assert.deepEqual(parsePassedOutOf('2 из 4'), { passed: 2, total: 4 });
     assert.deepEqual(parsePassedOutOf('2/4'), { passed: 2, total: 4 });
     assert.equal(parsePassedOutOf('два из четырёх'), null);
+  });
+});
+
+describe('time search', () => {
+  it('reads four digits as hours and minutes, with or without a colon', () => {
+    assert.equal(parseTimeQuery('2041'), '20:41');
+    assert.equal(parseTimeQuery('20:41'), '20:41');
+    assert.equal(parseTimeQuery('2461'), null);
+    assert.equal(parseTimeQuery('204'), null);
+    assert.equal(parseTimeQuery('abcd'), null);
+  });
+
+  it('finds open payments made in that minute, any date, and skips closed ones', () => {
+    const timed = new Store(':memory:');
+    timed.upsertPayments([
+      { rrn: '100000000001', amount: 20, quantity: 1, needsReview: false, paidAt: '2026-11-28 20:41:21', description: '' },
+      { rrn: '100000000002', amount: 40, quantity: 2, needsReview: false, paidAt: '2026-11-29 20:41:05', description: '' },
+      { rrn: '100000000003', amount: 60, quantity: 3, needsReview: false, paidAt: '2026-11-28 20:42:00', description: '' },
+    ]);
+    const found = findOpenByTime(timed, '20:41').map(p => p.rrn).sort();
+    assert.deepEqual(found, ['100000000001', '100000000002']);
+
+    markAllPassed(timed, '100000000001', TG_ID);
+    assert.deepEqual(findOpenByTime(timed, '20:41').map(p => p.rrn), ['100000000002']);
+    timed.close();
+  });
+
+  it('extracts HH:MM from the statement timestamp', () => {
+    assert.equal(extractHhmm('2026-11-28 20:41:21'), '20:41');
+    assert.equal(extractHhmm('2026-11-28 9:05:00'), '09:05');
+    assert.equal(extractHhmm('2026-12-04'), null);
   });
 });

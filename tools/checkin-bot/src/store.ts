@@ -139,6 +139,14 @@ export class Store {
     return rows.map(toRecord);
   }
 
+  /** All open payments, oldest first. Used for lookups that cannot use the RRN index. */
+  listOpen(): PaymentRecord[] {
+    const rows = this.db.prepare(`
+      SELECT * FROM payments WHERE closed = 0 ORDER BY paid_at, rrn
+    `).all() as unknown as PaymentRow[];
+    return rows.map(toRecord);
+  }
+
   /** Sets the attended count and closes the payment when everyone has passed. */
   recordAttendance(rrn: string, attended: number, byTgId: number, now: Date = new Date()): PaymentRecord {
     const current = this.getPayment(rrn);
