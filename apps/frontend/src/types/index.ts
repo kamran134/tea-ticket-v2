@@ -200,6 +200,8 @@ export interface PaymentRequestRow {
   quantity: number;
   amount: string;
   createdAt: string;
+  /** Set when the buyer ticked "I paid". Not a verified payment. */
+  buyerConfirmedAt: string | null;
 }
 
 export type PromoDiscountType = 'PERCENT' | 'FIXED';

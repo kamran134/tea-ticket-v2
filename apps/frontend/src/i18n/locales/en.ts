@@ -77,6 +77,11 @@ const en = {
     openPayment: 'Go to payment',
     keepReceiptTitle: 'Save your payment receipt!',
     keepReceiptBody: 'The receipt is your ticket and proof of payment. Show it at the entrance.',
+    paidCheckbox: 'I confirm that I have paid for the ticket via the link',
+    paidButton: 'Paid',
+    confirming: 'Sending...',
+    confirmedThanks: 'Thank you! The organizer will check the payment against your receipt.',
+    confirmFailed: 'Could not send. Please try again.',
     another: 'Choose a different quantity',
   },
   register: {

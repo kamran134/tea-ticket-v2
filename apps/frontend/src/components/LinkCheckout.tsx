@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
-import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../services/api';
 import { translateApiError } from '../i18n/apiErrors';
 import { formatPrice } from '../i18n/format';
 import type { PaymentRequestResult, Venue } from '../types';
+import { LinkPaymentResult } from './LinkPaymentResult';
 
 interface Props {
   venue: Venue;
@@ -61,37 +61,11 @@ export function LinkCheckout({ venue }: Props) {
 
   if (result) {
     return (
-      <div className="space-y-5 text-center">
-        <p className="text-sm text-gray-600">
-          {t('linkCheckout.summary', { count: result.quantity, name: name.trim() })}
-        </p>
-
-        <div className="keep-white inline-block rounded-xl bg-white p-4">
-          <QRCodeSVG value={result.paymentUrl} size={200} />
-        </div>
-
-        <a
-          href={result.paymentUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover transition-colors"
-        >
-          {t('linkCheckout.openPayment')}
-        </a>
-
-        <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm text-amber-900">
-          <p className="font-semibold">{t('linkCheckout.keepReceiptTitle')}</p>
-          <p className="mt-1">{t('linkCheckout.keepReceiptBody')}</p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setResult(null)}
-          className="text-sm text-brand hover:underline"
-        >
-          {t('linkCheckout.another')}
-        </button>
-      </div>
+      <LinkPaymentResult
+        result={result}
+        buyerName={name.trim()}
+        onReset={() => setResult(null)}
+      />
     );
   }
 

@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
 import { registerRateLimit } from '../middleware/register-rate-limit';
-import { AppError, ErrorCodes, failApp, failZod } from '../errors';
+import { AppError, ErrorCodes, fail, failApp, failZod } from '../errors';
 import { loadOwnedVenue } from '../services/venue-access';
 
 const MAX_TICKETS_PER_BUYER = 10;
@@ -71,6 +71,37 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
     }
   });
 
+  /**
+   * The buyer ticks "I paid" on the payment screen. This only records a claim for the admin
+   * to check against the receipt; it does not mark anything as paid. Repeat calls keep the first time.
+   */
+  router.post('/:id/buyer-confirm', registerRateLimit, async (req, res) => {
+    const id = req.params.id;
+    if (!id || id.length > 100) {
+      return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'Invalid payment request id');
+    }
+    try {
+      const existing = await prisma.paymentRequest.findUnique({
+        where: { id },
+        select: { id: true, buyerConfirmedAt: true },
+      });
+      if (!existing) throw new AppError(ErrorCodes.NOT_FOUND, 'Payment request not found', 404);
+
+      const confirmedAt = existing.buyerConfirmedAt ?? new Date();
+      if (!existing.buyerConfirmedAt) {
+        await prisma.paymentRequest.update({
+          where: { id },
+          data: { buyerConfirmedAt: confirmedAt },
+        });
+      }
+      return res.json({ success: true, data: { id, buyerConfirmedAt: confirmedAt.toISOString() } });
+    } catch (err) {
+      if (err instanceof AppError) return failApp(res, err);
+      console.error('[payment-requests.buyer-confirm]', err);
+      return res.status(500).json({ success: false, error: 'Failed to record confirmation' });
+    }
+  });
+
   // Admin list: same ownership rules as tickets — Super Admin sees all, others only their events.
   router.get('/', requireAuth, requirePermission('tickets.view'), async (req, res) => {
     const venueId = typeof req.query.venueId === 'string' ? req.query.venueId : '';
@@ -89,6 +120,7 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
           quantity: true,
           amount: true,
           createdAt: true,
+          buyerConfirmedAt: true,
         },
       });
       return res.json({

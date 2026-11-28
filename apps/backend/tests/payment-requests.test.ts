@@ -205,3 +205,38 @@ describe('GET /api/payment-requests', () => {
     expect(res.body.data[0].paymentUrl).toBeUndefined();
   });
 });
+
+describe('POST /api/payment-requests/:id/buyer-confirm', () => {
+  it('records the buyer claim once and keeps the first timestamp on repeat', async () => {
+    const { token } = await seedSuperAdmin(prisma);
+    const { id: venueId } = await createConfiguredVenue(token);
+    const created = await request(app)
+      .post('/api/payment-requests')
+      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 1 })
+      .expect(201);
+    const requestId = created.body.data.id as string;
+
+    const first = await request(app)
+      .post(`/api/payment-requests/${requestId}/buyer-confirm`)
+      .expect(200);
+    const firstAt = first.body.data.buyerConfirmedAt as string;
+    expect(Number.isNaN(Date.parse(firstAt))).toBe(false);
+
+    const second = await request(app)
+      .post(`/api/payment-requests/${requestId}/buyer-confirm`)
+      .expect(200);
+    expect(second.body.data.buyerConfirmedAt).toBe(firstAt);
+
+    const list = await request(app)
+      .get(`/api/payment-requests?venueId=${venueId}`)
+      .set(auth(token))
+      .expect(200);
+    expect(list.body.data[0].buyerConfirmedAt).toBe(firstAt);
+  });
+
+  it('answers 404 for an unknown request id', async () => {
+    await request(app)
+      .post('/api/payment-requests/does-not-exist/buyer-confirm')
+      .expect(404);
+  });
+});

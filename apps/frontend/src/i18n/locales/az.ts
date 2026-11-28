@@ -77,6 +77,11 @@ const az = {
     openPayment: 'Ödəniş səhifəsinə keçid',
     keepReceiptTitle: 'Ödəniş çekini saxlayın!',
     keepReceiptBody: 'Çek həm biletiniz, həm də ödənişin təsdiqidir. Girişdə göstərin.',
+    paidCheckbox: 'Təsdiq edirəm ki, bileti linklə ödəmişəm',
+    paidButton: 'Ödənildi',
+    confirming: 'Göndərilir...',
+    confirmedThanks: 'Təşəkkür edirik! Təşkilatçı ödənişi çek üzrə yoxlayacaq.',
+    confirmFailed: 'Göndərmək mümkün olmadı. Yenidən cəhd edin.',
     another: 'Başqa say seçmək',
   },
   register: {

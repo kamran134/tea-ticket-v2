@@ -267,6 +267,12 @@ export const api = {
     });
   },
 
+  async confirmPaymentRequest(id: string): Promise<{ id: string; buyerConfirmedAt: string }> {
+    return request(`/api/payment-requests/${encodeURIComponent(id)}/buyer-confirm`, {
+      method: 'POST',
+    });
+  },
+
   async getPaymentRequests(venueId: string): Promise<PaymentRequestRow[]> {
     return request(`/api/payment-requests?venueId=${encodeURIComponent(venueId)}`, {
       headers: authHeaders(),

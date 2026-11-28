@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { QRCodeSVG } from 'qrcode.react';
+import { api } from '../services/api';
+import { translateApiError } from '../i18n/apiErrors';
+import type { PaymentRequestResult } from '../types';
+
+interface Props {
+  result: PaymentRequestResult;
+  buyerName: string;
+  onReset: () => void;
+}
+
+/**
+ * Shown after a payment request is created: the QR and link to pay, the receipt reminder,
+ * and the buyer's "I paid" claim. The claim only tells the admin to look for the receipt.
+ */
+export function LinkPaymentResult({ result, buyerName, onReset }: Props) {
+  const { t } = useTranslation();
+  const [agreed, setAgreed] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  const handleConfirm = async () => {
+    if (!agreed || confirming || confirmedAt) return;
+    setConfirming(true);
+    setError('');
+    try {
+      const { buyerConfirmedAt } = await api.confirmPaymentRequest(result.id);
+      setConfirmedAt(buyerConfirmedAt);
+    } catch (err) {
+      setError(translateApiError(err, 'linkCheckout.confirmFailed'));
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5 text-center">
+      <p className="text-sm text-gray-600">
+        {t('linkCheckout.summary', { count: result.quantity, name: buyerName })}
+      </p>
+
+      <div className="keep-white inline-block rounded-xl bg-white p-4">
+        <QRCodeSVG value={result.paymentUrl} size={200} />
+      </div>
+
+      <a
+        href={result.paymentUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover transition-colors"
+      >
+        {t('linkCheckout.openPayment')}
+      </a>
+
+      <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm text-amber-900">
+        <p className="font-semibold">{t('linkCheckout.keepReceiptTitle')}</p>
+        <p className="mt-1">{t('linkCheckout.keepReceiptBody')}</p>
+      </div>
+
+      {confirmedAt ? (
+        <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-800">
+          {t('linkCheckout.confirmedThanks')}
+        </p>
+      ) : (
+        <div className="space-y-3 text-left">
+          <label className="flex items-start gap-3 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              className="mt-1 h-4 w-4"
+              checked={agreed}
+              onChange={e => setAgreed(e.target.checked)}
+              data-testid="paid-checkbox"
+            />
+            <span>{t('linkCheckout.paidCheckbox')}</span>
+          </label>
+
+          {error && <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>}
+
+          <button
+            type="button"
+            onClick={() => void handleConfirm()}
+            disabled={!agreed || confirming}
+            data-testid="paid-button"
+            className="w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover disabled:opacity-50 transition-colors"
+          >
+            {confirming ? t('linkCheckout.confirming') : t('linkCheckout.paidButton')}
+          </button>
+        </div>
+      )}
+
+      <button type="button" onClick={onReset} className="text-sm text-brand hover:underline">
+        {t('linkCheckout.another')}
+      </button>
+    </div>
+  );
+}

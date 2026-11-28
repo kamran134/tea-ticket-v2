@@ -143,14 +143,16 @@ model Venue {
 /// A buyer's request to pay for N tickets through a static link. Nothing is reserved:
 /// the admin compares these rows with the receipts shown at the door.
 model PaymentRequest {
-  id        String   @id @default(cuid())
-  venueId   String
-  venue     Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  name      String
-  phone     String
-  quantity  Int
-  amount    Decimal  @db.Decimal(10, 2)
-  createdAt DateTime @default(now())
+  id               String    @id @default(cuid())
+  venueId          String
+  venue            Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  name             String
+  phone            String
+  quantity         Int
+  amount           Decimal   @db.Decimal(10, 2)
+  createdAt        DateTime  @default(now())
+  // Set when the buyer ticks "I paid" on the payment screen. A claim, not a verified payment.
+  buyerConfirmedAt DateTime?
 
   @@index([venueId, createdAt])
 }
