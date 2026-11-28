@@ -23,7 +23,12 @@ import { mockPaymentsRouter } from './routes/mock-payments';
 import { testRouter } from './routes/test';
 import { isTestMode } from './errors';
 import { requestIdMiddleware } from './middleware/requestId';
-import { createPaymentProvider, loadPaymentProviderConfig } from './services/payments/factory';
+import {
+  createPaymentProvider,
+  isOnlinePaymentEnabled,
+  loadPaymentProviderConfig,
+} from './services/payments/factory';
+import { paymentRequestsRouter } from './routes/payment-requests';
 import {
   getPaymentHoldMs,
   PaymentService,
@@ -38,7 +43,8 @@ import {
 export interface AppContext {
   app: Express;
   prisma: PrismaClient;
-  paymentService: PaymentService;
+  /** null when PAYMENT_PROVIDER=none: online acquiring is switched off. */
+  paymentService: PaymentService | null;
   emailJobProcessor: EmailJobProcessor;
   emailConfig: EmailConfig;
 }
@@ -50,15 +56,17 @@ export function createApp(options?: {
 }): AppContext {
   const prisma = options?.prisma ?? sharedPrisma;
   const providerConfig = loadPaymentProviderConfig();
-  const provider = createPaymentProvider(providerConfig);
+  const onlinePaymentsEnabled = isOnlinePaymentEnabled(providerConfig);
 
-  const paymentService = options?.paymentService ?? new PaymentService({
-    prisma,
-    provider,
-    publicAppUrl: providerConfig.publicAppUrl,
-    webhookBaseUrl: providerConfig.webhookBaseUrl,
-    paymentHoldMs: getPaymentHoldMs(),
-  });
+  const paymentService: PaymentService | null = onlinePaymentsEnabled
+    ? options?.paymentService ?? new PaymentService({
+        prisma,
+        provider: createPaymentProvider(providerConfig),
+        publicAppUrl: providerConfig.publicAppUrl,
+        webhookBaseUrl: providerConfig.webhookBaseUrl,
+        paymentHoldMs: getPaymentHoldMs(),
+      })
+    : null;
 
   const emailRuntime = createEmailRuntime(prisma, {
     sender: options?.emailSender,
@@ -78,11 +86,13 @@ export function createApp(options?: {
   app.use(cors({ origin: process.env.CORS_ORIGIN ?? '*' }));
 
   // Webhook до JSON parser — см. routes/webhooks.ts
-  app.post(
-    '/api/webhooks/payments/:provider',
-    express.raw({ type: 'application/json', limit: '1mb' }),
-    createWebhookHandler(paymentService, emailRuntime.processor),
-  );
+  if (paymentService) {
+    app.post(
+      '/api/webhooks/payments/:provider',
+      express.raw({ type: 'application/json', limit: '1mb' }),
+      createWebhookHandler(paymentService, emailRuntime.processor),
+    );
+  }
 
   app.post(
     '/api/webhooks/resend',
@@ -119,13 +129,16 @@ export function createApp(options?: {
   app.use('/api/zones', zonesRouter);
   app.use('/api/grid-templates', gridTemplatesRouter);
   app.use('/api/promo-codes', promoCodesRouter);
-  app.use('/api/payments', paymentsRouter(paymentService));
+  if (paymentService) {
+    app.use('/api/payments', paymentsRouter(paymentService));
+  }
+  app.use('/api/payment-requests', paymentRequestsRouter(prisma));
   app.use('/api/seo', seoRouter);
 
   // /api/test seeds and wipes data, so it is gated twice: the router itself 404s unless
   // TEST_MODE is on, and outside TEST_MODE it is never mounted in the first place. The
   // second gate is what survives someone later refactoring the guard out of the router.
-  if (isTestMode()) {
+  if (isTestMode() && paymentService) {
     app.use('/api/test', testRouter(paymentService));
   }
 

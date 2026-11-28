@@ -26,6 +26,15 @@ const upload = multer({
 
 export const venuesRouter = Router();
 
+/**
+ * Payment links are the only thing that lets a buyer pay, so the public never receives
+ * them. It gets the number of links instead: that is the per-buyer ticket limit.
+ */
+function toPublicVenue<T extends { paymentLinks: string[] }>(venue: T) {
+  const { paymentLinks, ...publicFields } = venue;
+  return { ...publicFields, maxTickets: paymentLinks.length };
+}
+
 venuesRouter.get('/', async (req, res) => {
   const all = req.query.all === 'true';
   const upcoming = req.query.upcoming === 'true';
@@ -39,7 +48,7 @@ venuesRouter.get('/', async (req, res) => {
           : (all ? ownerFilter : { active: true }),
         orderBy: { date: upcoming ? 'asc' : 'desc' },
       });
-      res.json({ success: true, data: venues });
+      res.json({ success: true, data: all ? venues : venues.map(toPublicVenue) });
     } catch {
       res.status(500).json({ success: false, error: 'Failed to fetch venues' });
     }
@@ -82,7 +91,7 @@ venuesRouter.get('/by-slug/:slug', async (req, res) => {
     if (!venue || !venue.active) {
       return res.status(404).json({ success: false, error: 'Venue not found' });
     }
-    return res.json({ success: true, data: venue });
+    return res.json({ success: true, data: toPublicVenue(venue) });
   } catch {
     return res.status(500).json({ success: false, error: 'Failed to fetch venue' });
   }
@@ -165,6 +174,35 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
   }
 });
 
+const PAYMENT_LINKS_MAX = 10;
+
+/**
+ * Link N pays for N tickets, so the list must be filled from the first slot with no gaps.
+ * Blank trailing entries are dropped; a blank in the middle would shift every later link.
+ */
+const paymentLinksSchema = z
+  .array(z.string().trim().max(2000))
+  .max(PAYMENT_LINKS_MAX)
+  .superRefine((links, ctx) => {
+    const lastFilled = links.reduce((last, link, i) => (link ? i : last), -1);
+    for (let i = 0; i <= lastFilled; i++) {
+      if (!links[i]) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Payment link for ${i + 1} ticket(s) is empty; fill the links in order` });
+        return;
+      }
+      if (!/^https?:\/\//i.test(links[i]) || !z.string().url().safeParse(links[i]).success) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Payment link for ${i + 1} ticket(s) must be an http(s) URL` });
+        return;
+      }
+    }
+  })
+  .transform(links => {
+    const lastFilled = links.reduce((last, link, i) => (link ? i : last), -1);
+    return links.slice(0, lastFilled + 1);
+  });
+
+const linkTicketPriceSchema = z.number().positive().max(100000).nullable();
+
 const patchVenueSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   date: z.string().datetime().optional(),
@@ -178,8 +216,10 @@ const patchVenueSchema = z.object({
   ageRating: ageRatingSchema,
   venueName: placeFieldSchema,
   venueAddress: placeFieldSchema,
+  paymentLinks: paymentLinksSchema.optional(),
+  linkTicketPrice: linkTicketPriceSchema.optional(),
 }).refine(d => Object.values(d).some(v => v !== undefined), {
-  message: 'Provide name, date, active, floorPlanImage, posterImage, slug, description, descriptionAz, descriptionEn, ageRating, venueName, or venueAddress',
+  message: 'Provide name, date, active, floorPlanImage, posterImage, slug, description, descriptionAz, descriptionEn, ageRating, venueName, venueAddress, paymentLinks, or linkTicketPrice',
 });
 
 venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async (req, res) => {
@@ -187,7 +227,10 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
   if (!parsed.success) {
     return res.status(400).json({ success: false, error: parsed.error.issues[0].message });
   }
-  const { slug, date, description, descriptionAz, descriptionEn, ageRating, ...rest } = parsed.data;
+  const {
+    slug, date, description, descriptionAz, descriptionEn, ageRating,
+    paymentLinks, linkTicketPrice, ...rest
+  } = parsed.data;
   const normalizedSlug = slug !== undefined ? slugify(slug) : undefined;
   if (slug !== undefined && !normalizedSlug) {
     return res.status(400).json({ success: false, error: 'Invalid slug' });
@@ -208,6 +251,8 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
         ...(normalizedDescriptionAz !== undefined && { descriptionAz: normalizedDescriptionAz }),
         ...(normalizedDescriptionEn !== undefined && { descriptionEn: normalizedDescriptionEn }),
         ...(normalizedAgeRating !== undefined && { ageRating: normalizedAgeRating }),
+        ...(paymentLinks !== undefined && { paymentLinks }),
+        ...(linkTicketPrice !== undefined && { linkTicketPrice }),
       },
     });
     return res.json({ success: true, data: venue });

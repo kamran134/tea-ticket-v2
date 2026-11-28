@@ -55,6 +55,12 @@ export interface Venue {
   venueName: string | null;
   venueAddress: string | null;
   gridLayout: GridLayout | null;
+  /** Link-based checkout (PAYMENT_PROVIDER=none). Public responses carry only the count. */
+  maxTickets?: number;
+  /** Admin responses only: the links themselves, index i pays for i+1 tickets. */
+  paymentLinks?: string[];
+  /** Decimal comes over JSON as a string. */
+  linkTicketPrice?: string | null;
 }
 
 export type ZoneType = 'GENERAL' | 'SEATED' | 'TABLE';
@@ -176,6 +182,24 @@ export interface RegisterResult {
   discount?: number;
   promoCode?: string | null;
   expiresAt?: string;
+}
+
+export interface PaymentRequestResult {
+  id: string;
+  quantity: number;
+  /** Decimal comes over JSON as a string. */
+  amount: string;
+  paymentUrl: string;
+}
+
+export interface PaymentRequestRow {
+  id: string;
+  venueId: string;
+  name: string;
+  phone: string;
+  quantity: number;
+  amount: string;
+  createdAt: string;
 }
 
 export type PromoDiscountType = 'PERCENT' | 'FIXED';

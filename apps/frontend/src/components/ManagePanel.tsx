@@ -22,6 +22,14 @@ import {
   venuePlacePayload,
   type VenuePlace,
 } from './VenuePlaceFields';
+import {
+  emptyPaymentLinksDraft,
+  paymentLinksDraftFromVenue,
+  paymentLinksPayload,
+  VenuePaymentLinksFields,
+  type PaymentLinksDraft,
+} from './VenuePaymentLinksFields';
+import { PaymentRequestsTab } from './admin/PaymentRequestsTab';
 import { AdminLoginGate, NoAccess } from './AdminLoginGate';
 import { UsersTab } from './admin/UsersTab';
 import { RolesTab } from './admin/RolesTab';
@@ -34,7 +42,7 @@ import { PickerInput } from './PickerInput';
 
 type PendingConfirm = { title: string; message: string; onConfirm: () => void };
 
-type Tab = 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit';
+type Tab = 'venues' | 'gridmap' | 'tickets' | 'requests' | 'promos' | 'stats' | 'users' | 'roles' | 'audit';
 
 const AGE_RATING_OPTIONS = ['', '0+', '6+', '12+', '16+', '18+'] as const;
 
@@ -42,6 +50,7 @@ const TABS: { id: Tab; label: string; permission: PermissionCode }[] = [
   { id: 'venues', label: 'Мероприятия', permission: 'events.view' },
   { id: 'gridmap', label: 'Схема', permission: 'events.edit' },
   { id: 'tickets', label: 'Билеты', permission: 'tickets.view' },
+  { id: 'requests', label: 'Заявки на оплату', permission: 'tickets.view' },
   { id: 'promos', label: 'Промокоды', permission: 'events.view' },
   { id: 'stats', label: 'Статистика', permission: 'stats.view' },
   { id: 'users', label: 'Пользователи', permission: 'users.view' },
@@ -252,6 +261,7 @@ export function ManagePanel() {
   const [editVenueDescriptions, setEditVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [editVenueAgeRating, setEditVenueAgeRating] = useState('');
   const [editVenuePlace, setEditVenuePlace] = useState<VenuePlace>(() => emptyVenuePlace());
+  const [editVenuePayment, setEditVenuePayment] = useState<PaymentLinksDraft>(() => emptyPaymentLinksDraft());
   const [savingVenueEdit, setSavingVenueEdit] = useState(false);
 
   // Schema (grid map) — which venue is selected for editing
@@ -353,6 +363,7 @@ export function ManagePanel() {
     });
     setEditVenueAgeRating(v.ageRating ?? '');
     setEditVenuePlace(venuePlaceFromVenue(v));
+    setEditVenuePayment(paymentLinksDraftFromVenue(v));
   };
 
   const saveVenueEdit = async (id: string) => {
@@ -373,6 +384,7 @@ export function ManagePanel() {
         ...venueDescriptionsPayload(editVenueDescriptions),
         ageRating: editVenueAgeRating || null,
         ...venuePlacePayload(editVenuePlace),
+        ...paymentLinksPayload(editVenuePayment),
       });
       setVenues(v => v.map(venue => (venue.id === updated.id ? updated : venue)));
       setEditingVenueId(null);
@@ -737,6 +749,11 @@ export function ManagePanel() {
                             <VenueDescriptionFields
                               value={editVenueDescriptions}
                               onChange={setEditVenueDescriptions}
+                              compact
+                            />
+                            <VenuePaymentLinksFields
+                              value={editVenuePayment}
+                              onChange={setEditVenuePayment}
                               compact
                             />
                             <select
@@ -1195,6 +1212,7 @@ export function ManagePanel() {
           />
         )}
 
+        {tab === 'requests' && <PaymentRequestsTab venues={venues} />}
         {tab === 'stats' && <StatsTab venues={venues} />}
 
         {tab === 'users' && auth.can('users.view') && <UsersTab auth={auth} />}

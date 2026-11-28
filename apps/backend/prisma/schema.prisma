@@ -107,31 +107,52 @@ model AdminAuditLog {
 }
 
 model Venue {
-  id             String     @id @default(cuid())
-  name           String
-  slug           String     @unique
-  date           DateTime
-  active         Boolean    @default(true)
-  currency       String     @default("₼")
-  floorPlanImage String?
-  posterImage    String?
+  id              String           @id @default(cuid())
+  name            String
+  slug            String           @unique
+  date            DateTime
+  active          Boolean          @default(true)
+  currency        String           @default("₼")
+  floorPlanImage  String?
+  posterImage     String?
   // Russian text. Az/En are optional translations; the public page falls back to Russian.
-  description    String?
-  descriptionAz  String?
-  descriptionEn  String?
-  ageRating      String?
+  description     String?
+  descriptionAz   String?
+  descriptionEn   String?
+  ageRating       String?
   // Where the concert happens: hall/club name and street address (city is always Baku).
-  venueName      String?
-  venueAddress   String?
-  gridLayout     Json?
-  createdAt      DateTime   @default(now())
-  createdById    String?
-  createdBy      AdminUser? @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  zones          Zone[]
-  tickets        Ticket[]
-  promoCodes     PromoCode[]
+  venueName       String?
+  venueAddress    String?
+  gridLayout      Json?
+  // Static payment links used when PAYMENT_PROVIDER=none. Index i is the link that pays
+  // for i+1 tickets, so the array length is also the per-buyer maximum (at most 10).
+  paymentLinks    String[]         @default([])
+  // Price of one ticket for the link-based checkout, shown to the buyer as a total.
+  linkTicketPrice Decimal?         @db.Decimal(10, 2)
+  createdAt       DateTime         @default(now())
+  createdById     String?
+  createdBy       AdminUser?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  zones           Zone[]
+  tickets         Ticket[]
+  promoCodes      PromoCode[]
+  paymentRequests PaymentRequest[]
 
   @@index([createdById])
+}
+
+/// A buyer's request to pay for N tickets through a static link. Nothing is reserved:
+/// the admin compares these rows with the receipts shown at the door.
+model PaymentRequest {
+  id        String   @id @default(cuid())
+  venueId   String
+  venue     Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  quantity  Int
+  amount    Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+
+  @@index([venueId, createdAt])
 }
 
 model GridTemplate {
@@ -264,23 +285,23 @@ model PromoCode {
 }
 
 model Payment {
-  id                String              @id @default(cuid())
+  id                String                @id @default(cuid())
   checkoutId        String
   provider          String
-  providerPaymentId String?             @unique
-  idempotencyKey    String              @unique
-  amount            Decimal             @db.Decimal(18, 4)
+  providerPaymentId String?               @unique
+  idempotencyKey    String                @unique
+  amount            Decimal               @db.Decimal(18, 4)
   // Sum of successful Refund calls against this payment. A group order can
   // be refunded ticket by ticket until this reaches amount.
-  refundedAmount    Decimal             @default(0) @db.Decimal(18, 4)
-  status            PaymentStatus       @default(CREATED)
+  refundedAmount    Decimal               @default(0) @db.Decimal(18, 4)
+  status            PaymentStatus         @default(CREATED)
   redirectUrl       String?
-  returnToken       String              @unique @default(cuid())
+  returnToken       String                @unique @default(cuid())
   expiresAt         DateTime?
   paidAt            DateTime?
   failureCode       String?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
   webhookEvents     PaymentWebhookEvent[]
   refunds           PaymentRefund[]
 

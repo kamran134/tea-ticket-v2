@@ -1,76 +1,32 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
-import { translateApiError } from '../i18n/apiErrors';
-import { formatEventDay } from '../i18n/format';
 import { api } from '../services/api';
-import type { PromoQuote, Venue, Zone, Seat, ZoneTable } from '../types';
-import { formatPrice } from '../types';
-import {
-  cartCount as countCart,
-  cartSeatIds as idsFromCart,
-  cartTotal as sumCart,
-  pruneOccupiedSeats,
-  toCheckoutItems,
-  toggleSeatInCart,
-  type CartLine,
-} from '../lib/cart';
-import { SeatPicker } from './SeatPicker';
-import { TablePicker } from './TablePicker';
-import { VenueGridMap } from './VenueGridMap';
-import { PromoCodeField } from './PromoCodeField';
-import { QuantityModal } from './QuantityModal';
-import { BackLink } from './BackLink';
-import { TableSeatPicker } from './TableSeatPicker';
+import type { Venue } from '../types';
+import { formatEventDay } from '../i18n/format';
 import { PublicLayout } from './PublicLayout';
+import { BackLink } from './BackLink';
+import { EventPoster } from './EventPoster';
 import { FormattedDescription } from './FormattedDescription';
 import { localizedVenueDescription } from '../lib/venueDescription';
-import { EventPoster } from './EventPoster';
 import { SupportContact } from './SupportContact';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { LinkCheckout } from './LinkCheckout';
 
 interface Props {
   slug: string;
 }
 
-
 function isPastEvent(venue: Venue): boolean {
   return new Date(venue.date).getTime() < Date.now();
 }
 
+/**
+ * Event page. Online acquiring is off: tickets are sold through static payment links
+ * (see LinkCheckout), so there is no seat map or cart here.
+ */
 export function RegisterForm({ slug }: Props) {
   const { t, i18n } = useTranslation();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [venueNotFound, setVenueNotFound] = useState(false);
-  const [zones, setZones] = useState<Zone[]>([]);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState<string | undefined>();
-  const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [namedGuests, setNamedGuests] = useState(false);
-  const [guestNameInputs, setGuestNameInputs] = useState<string[]>([]);
-
-  const [tablesByZone, setTablesByZone] = useState<Record<string, ZoneTable[]>>({});
-
-  const [legacySeatZoneId, setLegacySeatZoneId] = useState<string | null>(null);
-  const [legacySeatsCache, setLegacySeatsCache] = useState<Record<string, Seat[]>>({});
-  const [legacySeatsLoading, setLegacySeatsLoading] = useState(false);
-
-  const [quantityModalZoneId, setQuantityModalZoneId] = useState<string | null>(null);
-  const [quantityModalTable, setQuantityModalTable] = useState<{ zone: Zone; table: ZoneTable } | null>(null);
-  const [gridMapOpen, setGridMapOpen] = useState(false);
-  const [gridCartSnapshot, setGridCartSnapshot] = useState<CartLine[] | null>(null);
-  const [promoInput, setPromoInput] = useState('');
-  const [appliedCode, setAppliedCode] = useState<string | null>(null);
-  const [quote, setQuote] = useState<PromoQuote | null>(null);
-  const [promoError, setPromoError] = useState('');
-  const [promoLoading, setPromoLoading] = useState(false);
-  const [quoteNonce, setQuoteNonce] = useState(0);
 
   // Matches the server-rendered <title> (backend services/seo) once the event is known.
   useEffect(() => {
@@ -87,214 +43,6 @@ export function RegisterForm({ slug }: Props) {
       .then(setVenue)
       .catch(() => setVenueNotFound(true));
   }, [slug]);
-
-  useEffect(() => {
-    if (!venue) return;
-    api.getZones(venue.id).then(setZones);
-  }, [venue]);
-
-  const currency = venue?.currency ?? '₼';
-  const zoneById = new Map(zones.map(z => [z.id, z]));
-
-  const gridZoneIds = new Set<string>();
-  if (venue?.gridLayout) {
-    for (const row of venue.gridLayout.cells) {
-      for (const cell of row) if (cell !== 'empty' && cell !== 'blocked' && cell !== 'stage') gridZoneIds.add(cell);
-    }
-  }
-  const hasGridZones = gridZoneIds.size > 0;
-  // A SEATED/TABLE zone with zero ever-created seats/tables is an unfinished
-  // admin draft (created but never drawn on the grid) — not a sellable legacy
-  // zone. GENERAL zones are excluded from this check: their capacity is a
-  // standalone field set by the admin and is valid without any drawing.
-  const isPhantomZone = (z: Zone) => (z.type === 'SEATED' || z.type === 'TABLE') && (z.totalCapacity ?? 0) === 0;
-  const tableZones = zones.filter(z => z.type === 'TABLE' && !gridZoneIds.has(z.id) && !isPhantomZone(z));
-  const cardZones = zones.filter(z => z.type !== 'TABLE' && !gridZoneIds.has(z.id) && !isPhantomZone(z));
-
-  const legacyTableZoneKey = tableZones.map(z => z.id).join(',');
-  useEffect(() => {
-    const tableZoneIds = legacyTableZoneKey ? legacyTableZoneKey.split(',') : [];
-    if (tableZoneIds.length === 0) { setTablesByZone({}); return; }
-    let cancelled = false;
-    Promise.all(tableZoneIds.map(id => api.getTables(id).then(tables => [id, tables] as const)))
-      .then(entries => { if (!cancelled) setTablesByZone(Object.fromEntries(entries)); });
-    return () => { cancelled = true; };
-  }, [legacyTableZoneKey]);
-
-  const cartSeatIds = idsFromCart(cart);
-  const cartQuantityByZone: Record<string, number> = {};
-  const cartQuantityByTable: Record<string, number> = {};
-  for (const line of cart) {
-    if (line.tableId) cartQuantityByTable[line.tableId] = (cartQuantityByTable[line.tableId] ?? 0) + line.quantity;
-    else if (!line.seatId) cartQuantityByZone[line.zoneId] = (cartQuantityByZone[line.zoneId] ?? 0) + line.quantity;
-  }
-  const cartCount = countCart(cart);
-  const cartTotal = sumCart(cart);
-  const checkoutItems = useMemo(() => toCheckoutItems(cart), [cart]);
-  const payable = quote?.total ?? cartTotal;
-
-  const applyPromo = () => {
-    const code = promoInput.trim();
-    if (!code) return;
-    setAppliedCode(code);
-    setQuoteNonce(n => n + 1);
-  };
-
-  const clearPromo = () => {
-    setAppliedCode(null);
-    setQuote(null);
-    setPromoInput('');
-    setPromoError('');
-  };
-
-  useEffect(() => {
-    if (!appliedCode) return;
-    if (!venue || cart.length === 0) {
-      setQuote(null);
-      setPromoLoading(false);
-      if (cart.length === 0) {
-        setAppliedCode(null);
-        setPromoError('');
-      }
-      return;
-    }
-    const venueId = venue.id;
-    let cancelled = false;
-    setQuote(null);
-    setPromoLoading(true);
-    setPromoError('');
-    api.quotePromo({ venueId, code: appliedCode, items: checkoutItems })
-      .then(next => {
-        if (cancelled) return;
-        setQuote(next);
-        setPromoInput(next.code);
-      })
-      .catch(err => {
-        if (cancelled) return;
-        setQuote(null);
-        setAppliedCode(null);
-        setPromoError(translateApiError(err, 'register.promoInvalid'));
-      })
-      .finally(() => {
-        if (!cancelled) setPromoLoading(false);
-      });
-    return () => { cancelled = true; };
-  }, [appliedCode, cart.length, checkoutItems, quoteNonce, venue]);
-  const gridCartCount = cart.filter(l => gridZoneIds.has(l.zoneId)).reduce((s, l) => s + l.quantity, 0);
-
-  useEffect(() => {
-    const needed = Math.max(0, cartCount - 1);
-    setGuestNameInputs(prev => {
-      if (prev.length === needed) return prev;
-      const next = prev.slice(0, needed);
-      while (next.length < needed) next.push('');
-      return next;
-    });
-  }, [cartCount]);
-
-  const ticketsLabel = (count: number) => t('register.totalTickets', {
-    count,
-    tickets: t('register.tickets', { count }),
-  });
-
-  const toggleSeat = (zone: Zone, seat: Seat, table?: ZoneTable) => {
-    setCart(prev => toggleSeatInCart(prev, zone, seat, table));
-  };
-
-  const setGeneralQuantity = (zone: Zone, quantity: number) => {
-    const key = `general:${zone.id}`;
-    setCart(prev => {
-      if (quantity <= 0) return prev.filter(l => l.key !== key);
-      const existing = prev.find(l => l.key === key);
-      if (existing) return prev.map(l => (l.key === key ? { ...l, quantity } : l));
-      return [...prev, { key, zoneId: zone.id, zoneName: zone.name, price: zone.price, quantity }];
-    });
-  };
-
-  const adjustQuantity = (key: string, delta: number, max: number) => {
-    setCart(prev => prev
-      .map(l => (l.key === key ? { ...l, quantity: Math.min(max, l.quantity + delta) } : l))
-      .filter(l => l.quantity > 0));
-  };
-
-  const removeLine = (key: string) => setCart(prev => prev.filter(l => l.key !== key));
-
-  const openSeatZone = (zone: Zone) => {
-    setLegacySeatZoneId(zone.id);
-    if (legacySeatsCache[zone.id]) return;
-    setLegacySeatsLoading(true);
-    api.getSeats(zone.id)
-      .then(seats => setLegacySeatsCache(prev => ({ ...prev, [zone.id]: seats })))
-      .finally(() => setLegacySeatsLoading(false));
-  };
-
-  const handleZoneClick = (zone: Zone) => {
-    if (zone.type === 'SEATED') openSeatZone(zone);
-    else if (zone.type === 'GENERAL') setQuantityModalZoneId(zone.id);
-  };
-
-  const openGridMap = () => {
-    setGridCartSnapshot(cart);
-    setGridMapOpen(true);
-  };
-
-  const closeGridMap = () => {
-    setGridMapOpen(false);
-    setGridCartSnapshot(null);
-  };
-
-  const cancelGridSelection = () => {
-    if (gridCartSnapshot) setCart(gridCartSnapshot);
-    closeGridMap();
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!venue || cart.length === 0) return;
-    setError('');
-    setLoading(true);
-    try {
-      const items = toCheckoutItems(cart);
-      if (items.some(i => i.seatIds?.length)) {
-        try {
-          const inventory = await api.getGridData(venue.id);
-          const occupied = [
-            ...inventory.seats.filter(s => s.occupied).map(s => s.id),
-            ...inventory.tables.flatMap(tbl => (tbl.seats ?? []).filter(s => s.occupied).map(s => s.id)),
-          ];
-          const nextCart = pruneOccupiedSeats(cart, occupied);
-          if (nextCart.length !== cart.length) {
-            setCart(nextCart);
-            const removed = cart.length - nextCart.length;
-            setError(t(removed > 1 ? 'errors.seatsAlreadyBooked' : 'errors.seatAlreadyBooked'));
-            setLoading(false);
-            return;
-          }
-        } catch {
-          // Backend still re-checks availability; continue with local cart.
-        }
-      }
-      const guestNames = namedGuests
-        ? guestNameInputs.map(g => g.trim())
-        : Array.from({ length: Math.max(0, cartCount - 1) }, (_, i) =>
-            t('register.guestPlaceholder', { number: i + 1 }),
-          );
-      const result = await api.register({
-        name: name.trim(),
-        phone: (phone ?? '').trim(),
-        email: email.trim(),
-        venueId: venue.id,
-        items,
-        ...(guestNames.length > 0 && { guestNames }),
-        ...(quote && appliedCode ? { promoCode: quote.code } : {}),
-      });
-      window.location.href = `/ticket?id=${result.id}&new=1`;
-    } catch (err: unknown) {
-      setError(translateApiError(err, 'register.registerError'));
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (venueNotFound) {
     return (
@@ -323,17 +71,8 @@ export function RegisterForm({ slug }: Props) {
     );
   }
 
-  const canSubmit = cart.length > 0 && !!name.trim() && !!phone && isValidPhoneNumber(phone) &&
-    EMAIL_RE.test(email.trim()) && (!namedGuests || guestNameInputs.every(g => g.trim()));
-
-  const legacySeatZone = legacySeatZoneId ? zoneById.get(legacySeatZoneId) : undefined;
-  const quantityModalZone = quantityModalZoneId ? zoneById.get(quantityModalZoneId) : undefined;
-
-  const zonePrices = zones.filter(z => !isPhantomZone(z)).map(z => z.price);
-  const minPrice = zonePrices.length > 0 ? Math.min(...zonePrices) : null;
-  const maxPrice = zonePrices.length > 0 ? Math.max(...zonePrices) : null;
-  const hasPriceRange = minPrice != null && maxPrice != null && minPrice !== maxPrice;
   const place = [venue.venueName, venue.venueAddress, t('common.city')].filter(Boolean).join(', ');
+  const unitPrice = venue.linkTicketPrice ? Number(venue.linkTicketPrice) : null;
 
   const poster = (
     <div className="mb-6 space-y-4">
@@ -344,15 +83,15 @@ export function RegisterForm({ slug }: Props) {
         place={place}
         posterImage={venue.posterImage}
         ageRating={venue.ageRating}
-        currency={currency}
-        minPrice={isPastEvent(venue) ? null : minPrice}
-        hasPriceRange={hasPriceRange}
+        currency={venue.currency}
+        minPrice={isPastEvent(venue) ? null : unitPrice}
+        hasPriceRange={false}
       />
       <FormattedDescription html={localizedVenueDescription(venue, i18n.language)} className="text-sm text-gray-600 text-left" />
     </div>
   );
 
-  // Sales stop at the start time (the backend rejects later registrations too).
+  // Sales stop at the start time.
   if (isPastEvent(venue)) {
     return (
       <PublicLayout>
@@ -374,388 +113,16 @@ export function RegisterForm({ slug }: Props) {
   return (
     <PublicLayout>
       <div className="flex-1 flex items-start justify-center p-4">
-      <div className="w-full max-w-md">
-        <BackLink href="/" label={t('common.toAfisha')} className="mb-4" />
-        {poster}
+        <div className="w-full max-w-md">
+          <BackLink href="/" label={t('common.toAfisha')} className="mb-4" />
+          {poster}
 
-        <div className="bg-white rounded-2xl shadow-lg p-6">
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>
-          )}
-          <SupportContact className="mb-4" />
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {hasGridZones && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">{t('register.seats')}</label>
-                <button
-                  type="button"
-                  onClick={openGridMap}
-                  className={[
-                    'w-full flex justify-between items-center rounded-xl border-2 px-4 py-3 text-left transition-colors',
-                    gridCartCount > 0 ? 'border-brand bg-brand/10' : 'border-gray-200 bg-gray-50 hover:border-brand',
-                  ].join(' ')}
-                >
-                  <span className="font-medium text-gray-800">
-                    {gridCartCount > 0 ? t('register.changeSeats') : t('register.chooseSeats')}
-                  </span>
-                  {gridCartCount > 0 && (
-                    <span className="text-brand font-semibold text-sm shrink-0">× {gridCartCount}</span>
-                  )}
-                </button>
-              </div>
-            )}
-
-            {gridMapOpen && (
-              <VenueGridMap
-                venue={venue}
-                zones={zones}
-                currency={currency}
-                cartSeatIds={cartSeatIds}
-                cartQuantityByZone={cartQuantityByZone}
-                cartQuantityByTable={cartQuantityByTable}
-                onZoneOpen={zone => setQuantityModalZoneId(zone.id)}
-                onSeatToggle={(zone, seat, table) => toggleSeat(zone, seat, table)}
-                onClearZone={zone => setGeneralQuantity(zone, 0)}
-                onTableOpen={(zone, table) => setQuantityModalTable({ zone, table })}
-                onOccupiedSeatIds={ids => setCart(prev => pruneOccupiedSeats(prev, ids))}
-                onClose={closeGridMap}
-                onCancel={cancelGridSelection}
-                quantityModalOpen={!!quantityModalZoneId || !!quantityModalTable}
-                promoInput={promoInput}
-                appliedCode={appliedCode}
-                promoShownCode={quote?.code ?? appliedCode}
-                promoError={promoError}
-                promoLoading={promoLoading}
-                onPromoChange={value => setPromoInput(value)}
-                onPromoApply={applyPromo}
-                onPromoClear={clearPromo}
-                quote={quote}
-              />
-            )}
-
-            {cardZones.length > 0 && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  {hasGridZones ? t('register.otherZones') : t('register.zone')}
-                </label>
-                <div className="grid grid-cols-1 gap-2">
-                  {cardZones.map(z => {
-                    const inCartQty = cartQuantityByZone[z.id] ?? 0;
-                    const isEmpty = (z.available ?? 0) <= inCartQty;
-                    return (
-                      <button
-                        key={z.id}
-                        type="button"
-                        disabled={isEmpty}
-                        onClick={() => handleZoneClick(z)}
-                        className={[
-                          'flex justify-between items-center rounded-xl border-2 px-4 py-3 text-left transition-colors',
-                          inCartQty > 0 || legacySeatZoneId === z.id
-                            ? 'border-brand bg-brand/10'
-                            : isEmpty
-                              ? 'border-gray-100 bg-gray-50 opacity-50 cursor-not-allowed'
-                              : 'border-gray-200 hover:border-brand',
-                        ].join(' ')}
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-gray-800">{z.name}</span>
-                            {z.type === 'SEATED' && (
-                              <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">{t('register.withSeats')}</span>
-                            )}
-                          </div>
-                          <div className="text-sm text-gray-500 mt-0.5">
-                            {formatPrice(z.price, currency)}
-                            {z.available !== undefined && (
-                              <span className={z.available <= 5 ? 'text-amber-600 ml-1' : 'ml-1'}>
-                                · {t('register.seatsCount', { count: z.available })}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {inCartQty > 0 && (
-                          <span className="text-brand font-semibold text-sm shrink-0">× {inCartQty}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {legacySeatZoneId && legacySeatZone && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  {t('register.seatsLabel', { name: legacySeatZone.name })}
-                </label>
-                {legacySeatsLoading ? (
-                  <div className="text-center text-gray-400 py-4 text-sm">{t('common.loading')}</div>
-                ) : (
-                  <SeatPicker
-                    seats={legacySeatsCache[legacySeatZoneId] ?? []}
-                    selectedSeatIds={cartSeatIds}
-                    onToggle={seat => toggleSeat(legacySeatZone, seat)}
-                  />
-                )}
-              </div>
-            )}
-
-            {tableZones.length > 0 && (
-              <div className="space-y-3">
-                <label className="block text-sm font-medium text-gray-700">{t('register.tables')}</label>
-                {tableZones.map(zone => (
-                  <div key={zone.id}>
-                    {tableZones.length > 1 && (
-                      <div className="text-xs text-gray-500 mb-1">{zone.name} · {formatPrice(zone.price, currency)}</div>
-                    )}
-                    <TablePicker
-                      tables={tablesByZone[zone.id] ?? []}
-                      selectedSeatIds={cartSeatIds}
-                      onOpen={table => setQuantityModalTable({ zone, table })}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {cart.length > 0 && (
-              <div data-testid="cart" className="bg-gray-50 rounded-xl p-3 space-y-2 border border-gray-200">
-                <div className="text-sm font-medium text-gray-700">{t('register.cart')}</div>
-                <div className="space-y-1.5">
-                  {cart.map(line => {
-                    const max = line.tableId
-                      ? (line.tableAvailable ?? Infinity)
-                      : (zoneById.get(line.zoneId)?.available ?? Infinity);
-                    return (
-                      <div key={line.key} data-testid="cart-item" className="flex items-center justify-between text-sm gap-2">
-                        <div className="min-w-0 truncate">
-                          <span className="text-gray-800">{line.zoneName}</span>
-                          {line.tableNumber !== undefined && (
-                            <span className="text-gray-400"> · {t('register.tableLine', { number: line.tableNumber })}</span>
-                          )}
-                          {line.seatLabel && (
-                            <span className="text-gray-400"> · {t('register.seatLine', { number: line.seatLabel })}</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {line.seatId ? (
-                            <button
-                              type="button"
-                              data-testid="cart-remove"
-                              onClick={() => removeLine(line.key)}
-                              className="text-red-400 hover:text-red-600 text-xs px-1"
-                            >
-                              ✕
-                            </button>
-                          ) : (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => adjustQuantity(line.key, -1, max)}
-                                className="w-5 h-5 rounded bg-gray-200 text-gray-700 hover:bg-gray-300 text-xs leading-none"
-                              >
-                                –
-                              </button>
-                              <span className="w-4 text-center text-xs">{line.quantity}</span>
-                              <button
-                                type="button"
-                                onClick={() => adjustQuantity(line.key, 1, max)}
-                                disabled={line.quantity >= max}
-                                className="w-5 h-5 rounded bg-gray-200 text-gray-700 hover:bg-gray-300 text-xs leading-none disabled:opacity-40"
-                              >
-                                +
-                              </button>
-                            </div>
-                          )}
-                          <span className="text-gray-500 text-xs w-16 text-right shrink-0">
-                            {formatPrice(line.price * line.quantity, currency)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div data-testid="cart-total" className="border-t border-gray-200 pt-2 space-y-1 text-sm">
-                  {quote && (
-                    <>
-                      <div className="flex justify-between text-gray-500">
-                        <span>{t('register.promoSubtotal')}</span>
-                        <span>{formatPrice(quote.subtotal, currency)}</span>
-                      </div>
-                      <div data-testid="cart-discount" className="flex justify-between text-brand">
-                        <span>{t('register.promoDiscount', { code: quote.code })}</span>
-                        <span>−{formatPrice(quote.discount, currency)}</span>
-                      </div>
-                    </>
-                  )}
-                  <div className="flex justify-between items-center font-semibold text-gray-800">
-                    <span>{ticketsLabel(cartCount)}</span>
-                    <span>{formatPrice(payable, currency)}</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="register-name" className="block text-sm font-medium text-gray-700 mb-1">{t('register.yourName')}</label>
-              <input
-                id="register-name"
-                data-testid="register-name"
-                type="text"
-                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
-                value={name}
-                onChange={e => setName(e.target.value)}
-                required
-              />
-            </div>
-
-            <div>
-              <label htmlFor="register-phone" className="block text-sm font-medium text-gray-700 mb-1">{t('register.phoneLabel')}</label>
-              <PhoneInput
-                international
-                defaultCountry="AZ"
-                placeholder="XX XXX XX XX"
-                value={phone}
-                onChange={setPhone}
-                limitMaxLength
-                numberInputProps={{ id: 'register-phone', 'data-testid': 'register-phone' }}
-                required
-              />
-              {!!phone && !isValidPhoneNumber(phone) && (
-                <p className="text-xs text-red-500 mt-1">{t('register.phoneInvalid')}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="register-email" className="block text-sm font-medium text-gray-700 mb-1">{t('register.emailLabel')}</label>
-              <input
-                id="register-email"
-                data-testid="register-email"
-                type="email"
-                placeholder={t('register.emailPlaceholder')}
-                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-              />
-              {!!email.trim() && !EMAIL_RE.test(email.trim()) && (
-                <p className="text-xs text-red-500 mt-1">{t('register.emailInvalid')}</p>
-              )}
-            </div>
-
-            {cartCount > 1 && (
-              <div>
-                <label className="flex items-center gap-2 text-sm text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={namedGuests}
-                    onChange={e => setNamedGuests(e.target.checked)}
-                    className="rounded border-gray-300"
-                  />
-                  {t('register.nameOtherGuests', { count: cartCount - 1 })}
-                </label>
-                {!namedGuests ? (
-                  <p className="text-xs text-gray-400 mt-1">
-                    {t('register.guestDefaultHint')}
-                  </p>
-                ) : (
-                  <div className="space-y-2 mt-2">
-                    {guestNameInputs.map((val, i) => (
-                      <input
-                        key={i}
-                        type="text"
-                        placeholder={t('register.guestPlaceholder', { number: i + 1 })}
-                        className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
-                        value={val}
-                        onChange={e => setGuestNameInputs(g => g.map((x, idx) => (idx === i ? e.target.value : x)))}
-                        required
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {cartTotal > 0 && (
-              <PromoCodeField
-                id="promo-code"
-                testId="promo-code"
-                applyTestId="promo-apply"
-                tone="form"
-                input={promoInput}
-                appliedCode={appliedCode}
-                shownCode={quote?.code ?? appliedCode}
-                loading={promoLoading}
-                error={promoError}
-                onChange={setPromoInput}
-                onApply={applyPromo}
-                onClear={clearPromo}
-              />
-            )}
-
-            {cartTotal > 0 && (
-              <div className="p-4 bg-brand/10 border border-brand/30 rounded-xl space-y-1">
-                {quote && (
-                  <>
-                    <div className="flex justify-between text-sm text-brand">
-                      <span>{t('register.promoSubtotal')}</span>
-                      <span>{formatPrice(quote.subtotal, currency)}</span>
-                    </div>
-                    <div className="flex justify-between text-sm text-brand">
-                      <span>{t('register.promoDiscount', { code: quote.code })}</span>
-                      <span>−{formatPrice(quote.discount, currency)}</span>
-                    </div>
-                  </>
-                )}
-                <div className="flex justify-between items-center">
-                  <span className="text-sm text-brand">
-                    {ticketsLabel(cartCount)}
-                  </span>
-                  <span className="text-2xl font-bold text-brand">{formatPrice(payable, currency)}</span>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              data-testid="register-submit"
-              disabled={loading || promoLoading || !canSubmit}
-              className="w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover disabled:opacity-50 transition-colors"
-            >
-              <span data-testid="cart-checkout">
-                {loading ? t('register.buying') : t('register.buy')}
-              </span>
-            </button>
-          </form>
+          <div className="bg-white rounded-2xl shadow-lg p-6">
+            <SupportContact className="mb-4" />
+            <LinkCheckout venue={venue} />
+          </div>
         </div>
       </div>
-      </div>
-
-      {quantityModalZone && (
-        <QuantityModal
-          title={quantityModalZone.name}
-          price={quantityModalZone.price}
-          currency={currency}
-          quantity={cartQuantityByZone[quantityModalZone.id] ?? 0}
-          max={quantityModalZone.available ?? Infinity}
-          onChange={qty => setGeneralQuantity(quantityModalZone, qty)}
-          onClose={() => setQuantityModalZoneId(null)}
-        />
-      )}
-
-      {quantityModalTable && (
-        <TableSeatPicker
-          zoneName={quantityModalTable.zone.name}
-          table={quantityModalTable.table}
-          seats={quantityModalTable.table.seats ?? []}
-          selectedSeatIds={cartSeatIds}
-          price={quantityModalTable.zone.price}
-          currency={currency}
-          onToggle={seat => toggleSeat(quantityModalTable.zone, seat, quantityModalTable.table)}
-          onClose={() => setQuantityModalTable(null)}
-        />
-      )}
     </PublicLayout>
   );
 }

@@ -6,6 +6,8 @@ import type {
   Seat,
   ZoneTable,
   RegisterResult,
+  PaymentRequestResult,
+  PaymentRequestRow,
   ApiResponse,
   Currency,
   TicketStatus,
@@ -243,11 +245,31 @@ export const api = {
     ageRating?: string | null;
     venueName?: string | null;
     venueAddress?: string | null;
+    paymentLinks?: string[];
+    linkTicketPrice?: number | null;
   }): Promise<Venue> {
     return request(`/api/venues/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: authHeaders(),
       body: JSON.stringify(data),
+    });
+  },
+
+  async createPaymentRequest(payload: {
+    venueId: string;
+    name: string;
+    phone: string;
+    quantity: number;
+  }): Promise<PaymentRequestResult> {
+    return request('/api/payment-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getPaymentRequests(venueId: string): Promise<PaymentRequestRow[]> {
+    return request(`/api/payment-requests?venueId=${encodeURIComponent(venueId)}`, {
+      headers: authHeaders(),
     });
   },
 

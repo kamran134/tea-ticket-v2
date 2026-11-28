@@ -33,7 +33,7 @@ export function setTicketsEmailProcessor(processor: EmailJobProcessor): void {
   emailJobProcessor = processor;
 }
 
-export function setTicketsPaymentService(service: PaymentService): void {
+export function setTicketsPaymentService(service: PaymentService | null): void {
   paymentService = service;
 }
 

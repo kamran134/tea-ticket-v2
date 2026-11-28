@@ -1,0 +1,106 @@
+import { Router } from 'express';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
+import { registerRateLimit } from '../middleware/register-rate-limit';
+import { AppError, ErrorCodes, failApp, failZod } from '../errors';
+import { loadOwnedVenue } from '../services/venue-access';
+
+const MAX_TICKETS_PER_BUYER = 10;
+
+const createRequestSchema = z.object({
+  venueId: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(200),
+  phone: z.string().trim().min(7).max(20),
+  quantity: z.number().int().min(1).max(MAX_TICKETS_PER_BUYER),
+});
+
+/**
+ * Link-based checkout (PAYMENT_PROVIDER=none). Nothing is reserved: the request is stored
+ * so the admin can match the buyer's receipt at the door. The buyer gets link N for N tickets.
+ */
+export function paymentRequestsRouter(prisma: PrismaClient): Router {
+  const router = Router();
+
+  router.post('/', registerRateLimit, async (req, res) => {
+    const parsed = createRequestSchema.safeParse(req.body);
+    if (!parsed.success) return failZod(res, parsed.error);
+    const { venueId, name, phone, quantity } = parsed.data;
+
+    try {
+      const venue = await prisma.venue.findUnique({
+        where: { id: venueId },
+        select: { id: true, active: true, date: true, paymentLinks: true, linkTicketPrice: true },
+      });
+      if (!venue) throw new AppError(ErrorCodes.EVENT_NOT_FOUND, 'Event not found', 404);
+      if (!venue.active || venue.date.getTime() < Date.now()) {
+        throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Event is not available for purchase', 409);
+      }
+      if (venue.paymentLinks.length === 0) {
+        throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Payment links are not set up yet', 409);
+      }
+      if (quantity > venue.paymentLinks.length) {
+        throw new AppError(
+          ErrorCodes.INVALID_QUANTITY,
+          `At most ${venue.paymentLinks.length} ticket(s) can be bought at once`,
+          400,
+        );
+      }
+
+      const unitPrice = venue.linkTicketPrice ?? new Prisma.Decimal(0);
+      const amount = unitPrice.mul(quantity);
+
+      const request = await prisma.paymentRequest.create({
+        data: { venueId: venue.id, name, phone, quantity, amount },
+        select: { id: true, quantity: true, amount: true },
+      });
+
+      return res.status(201).json({
+        success: true,
+        data: {
+          id: request.id,
+          quantity: request.quantity,
+          amount: request.amount.toString(),
+          paymentUrl: venue.paymentLinks[quantity - 1],
+        },
+      });
+    } catch (err) {
+      if (err instanceof AppError) return failApp(res, err);
+      console.error('[payment-requests.create]', err);
+      return res.status(500).json({ success: false, error: 'Failed to create payment request' });
+    }
+  });
+
+  // Admin list: same ownership rules as tickets — Super Admin sees all, others only their events.
+  router.get('/', requireAuth, requirePermission('tickets.view'), async (req, res) => {
+    const venueId = typeof req.query.venueId === 'string' ? req.query.venueId : '';
+    try {
+      const actor = actorOf(req);
+      if (venueId) await loadOwnedVenue(venueId, actor);
+      const requests = await prisma.paymentRequest.findMany({
+        where: venueId ? { venueId } : actor.isSuperAdmin ? {} : { venue: { createdById: actor.id } },
+        orderBy: { createdAt: 'desc' },
+        take: 1000,
+        select: {
+          id: true,
+          venueId: true,
+          name: true,
+          phone: true,
+          quantity: true,
+          amount: true,
+          createdAt: true,
+        },
+      });
+      return res.json({
+        success: true,
+        data: requests.map(r => ({ ...r, amount: r.amount.toString() })),
+      });
+    } catch (err) {
+      if (err instanceof AppError) return failApp(res, err);
+      console.error('[payment-requests.list]', err);
+      return res.status(500).json({ success: false, error: 'Failed to fetch payment requests' });
+    }
+  });
+
+  return router;
+}

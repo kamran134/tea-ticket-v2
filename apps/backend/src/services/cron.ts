@@ -1,6 +1,10 @@
 import cron from 'node-cron';
 import { PrismaClient } from '@prisma/client';
-import { createPaymentProvider, loadPaymentProviderConfig } from './payments/factory';
+import {
+  createPaymentProvider,
+  isOnlinePaymentEnabled,
+  loadPaymentProviderConfig,
+} from './payments/factory';
 import { getPaymentHoldMs, PaymentService } from './payments/payment-service';
 import {
   expireStaleBookings,
@@ -14,9 +18,30 @@ import {
 
 let started = false;
 
+/**
+ * Uses the injected service as-is (including an explicit null when acquiring is off).
+ * Builds one from env only when nothing was injected and online payments are enabled.
+ */
+function resolvePaymentService(
+  prisma: PrismaClient,
+  injected: PaymentService | null | undefined,
+): PaymentService | null {
+  if (injected !== undefined) return injected;
+  const config = loadPaymentProviderConfig();
+  if (!isOnlinePaymentEnabled(config)) return null;
+  return new PaymentService({
+    prisma,
+    provider: createPaymentProvider(config),
+    publicAppUrl: config.publicAppUrl,
+    webhookBaseUrl: config.webhookBaseUrl,
+    paymentHoldMs: getPaymentHoldMs(),
+  });
+}
+
 export function startCronJobs(options?: {
   prisma?: PrismaClient;
-  paymentService?: PaymentService;
+  /** null when online acquiring is off (PAYMENT_PROVIDER=none). */
+  paymentService?: PaymentService | null;
   emailJobProcessor?: EmailJobProcessor;
 }): void {
   if (started || process.env.NODE_ENV === 'test') {
@@ -35,19 +60,7 @@ export function startCronJobs(options?: {
   // mock checkout would 404 with "Payment session not found" as soon as this ran, which
   // happens on every boot since index.ts calls startCronJobs() right after createApp().
   // Only build a provider (and trigger that side effect) when one isn't already injected.
-  const paymentService =
-    options?.paymentService ??
-    (() => {
-      const config = loadPaymentProviderConfig();
-      const provider = createPaymentProvider(config);
-      return new PaymentService({
-        prisma,
-        provider,
-        publicAppUrl: config.publicAppUrl,
-        webhookBaseUrl: config.webhookBaseUrl,
-        paymentHoldMs: getPaymentHoldMs(),
-      });
-    })();
+  const paymentService = resolvePaymentService(prisma, options?.paymentService);
   const emailJobProcessor =
     options?.emailJobProcessor ?? createEmailRuntime(prisma).processor;
 
@@ -61,11 +74,13 @@ export function startCronJobs(options?: {
     });
   });
 
-  cron.schedule('*/10 * * * *', () => {
-    void paymentService.reconcilePendingPayments().then(count => {
-      if (count > 0) console.log(`[cron] reconciled ${count} payments`);
+  if (paymentService) {
+    cron.schedule('*/10 * * * *', () => {
+      void paymentService.reconcilePendingPayments().then(count => {
+        if (count > 0) console.log(`[cron] reconciled ${count} payments`);
+      });
     });
-  });
+  }
 
   // Fallback for EmailJob outbox (primary kick is after payment webhook response)
   cron.schedule('* * * * *', () => {
