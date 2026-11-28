@@ -4,10 +4,12 @@ import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../services/api';
 import { translateApiError } from '../i18n/apiErrors';
 import type { PaymentRequestResult } from '../types';
+import { formatPrice } from '../i18n/format';
 
 interface Props {
   result: PaymentRequestResult;
   buyerName: string;
+  currency: string;
   onReset: () => void;
 }
 
@@ -15,7 +17,7 @@ interface Props {
  * Shown after a payment request is created: the QR and link to pay, the receipt reminder,
  * and the buyer's "I paid" claim. The claim only tells the admin to look for the receipt.
  */
-export function LinkPaymentResult({ result, buyerName, onReset }: Props) {
+export function LinkPaymentResult({ result, buyerName, currency, onReset }: Props) {
   const { t } = useTranslation();
   const [agreed, setAgreed] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -39,7 +41,11 @@ export function LinkPaymentResult({ result, buyerName, onReset }: Props) {
   return (
     <div className="space-y-5 text-center">
       <p className="text-sm text-gray-600">
-        {t('linkCheckout.summary', { count: result.quantity, name: buyerName })}
+        {t('linkCheckout.summary', {
+          count: result.quantity,
+          amount: formatPrice(Number(result.amount), currency),
+          name: buyerName,
+        })}
       </p>
 
       <div className="keep-white inline-block rounded-xl bg-white p-4">

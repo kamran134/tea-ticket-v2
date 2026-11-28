@@ -64,6 +64,7 @@ export function LinkCheckout({ venue }: Props) {
       <LinkPaymentResult
         result={result}
         buyerName={name.trim()}
+        currency={currency}
         onReset={() => setResult(null)}
       />
     );

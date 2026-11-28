@@ -73,7 +73,7 @@ const az = {
     pay: 'Ödə',
     creating: 'Link hazırlanır...',
     failed: 'Ödəniş linkini yaratmaq mümkün olmadı. Yenidən cəhd edin.',
-    summary: 'Biletlər: {{count}} · Ad: {{name}}',
+    summary: 'Biletlər: {{count}} · Məbləğ: {{amount}} · Ad: {{name}}',
     openPayment: 'Ödəniş səhifəsinə keçid',
     keepReceiptTitle: 'Ödəniş çekini saxlayın!',
     keepReceiptBody: 'Çek həm biletiniz, həm də ödənişin təsdiqidir. Girişdə göstərin.',

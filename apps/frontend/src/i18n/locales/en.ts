@@ -73,7 +73,7 @@ const en = {
     pay: 'Pay',
     creating: 'Preparing link...',
     failed: 'Could not create the payment link. Please try again.',
-    summary: 'Tickets: {{count}} · Name: {{name}}',
+    summary: 'Tickets: {{count}} · Total: {{amount}} · Name: {{name}}',
     openPayment: 'Go to payment',
     keepReceiptTitle: 'Save your payment receipt!',
     keepReceiptBody: 'The receipt is your ticket and proof of payment. Show it at the entrance.',
