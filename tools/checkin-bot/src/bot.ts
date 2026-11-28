@@ -31,6 +31,7 @@ const HELP = [
   '',
   '/upload — загрузить выписку (CSV или Excel)',
   '/stats — статистика: прошло и осталось',
+  '/reset — сбросить отметки «прошли» у всех оплат',
   '/cancel — отменить текущий шаг',
 ].join('\n');
 
@@ -60,6 +61,14 @@ async function downloadStatement(bot: Bot, fileId: string): Promise<Buffer> {
 
 export function createBot({ token, store, allowedIds }: BotDeps): Bot {
   const bot = new Bot(token);
+  // Every message the bot sends gets the menu buttons unless it already has its own keyboard,
+  // so the Search and Statistics buttons stay on screen after each answer.
+  bot.api.config.use(async (prev, method, payload, signal) => {
+    if (method === 'sendMessage' && !('reply_markup' in payload && payload.reply_markup)) {
+      return prev(method, { ...payload, reply_markup: MENU }, signal);
+    }
+    return prev(method, payload, signal);
+  });
   // One step per chat. Lost on restart, which is fine for a manual workflow.
   const pending = new Map<number, PendingStep>();
 
@@ -73,6 +82,13 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
   bot.command(['start', 'help'], ctx => ctx.reply(HELP, { reply_markup: MENU }));
 
   bot.command('stats', ctx => ctx.reply(formatStats(store.stats()), { reply_markup: MENU }));
+
+  bot.command('reset', ctx =>
+    ctx.reply(
+      'Сбросить все отметки «прошли»? Журнал отметок сохранится.',
+      { reply_markup: new InlineKeyboard().text('Да, сбросить', 'reset:yes').text('Отмена', 'reset:no') },
+    ),
+  );
 
   bot.command('cancel', ctx => {
     pending.delete(ctx.chat.id);
@@ -104,6 +120,15 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
 
   bot.on('callback_query:data', async ctx => {
     const [action, rrn] = ctx.callbackQuery.data.split(':');
+    if (action === 'reset') {
+      if (rrn !== 'yes') {
+        await ctx.answerCallbackQuery('Отменено');
+        return ctx.editMessageText('Сброс отменён.');
+      }
+      const changed = store.resetAttendance();
+      await ctx.answerCallbackQuery('Сброшено');
+      return ctx.editMessageText(`Отметки сброшены у оплат: ${changed}. Статистика теперь с нуля.`);
+    }
     if (!rrn) return ctx.answerCallbackQuery();
     const tgId = ctx.from.id;
 

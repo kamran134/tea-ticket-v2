@@ -128,6 +128,15 @@ export class Store {
     return row ? toRecord(row) : null;
   }
 
+  /**
+   * Clears every attendance mark so all groups are open again. The check-in journal is kept,
+   * so the history of who was marked stays available. Returns how many payments were reset.
+   */
+  resetAttendance(): number {
+    const result = this.db.prepare('UPDATE payments SET attended = 0, closed = 0 WHERE attended > 0 OR closed = 1').run();
+    return Number(result.changes);
+  }
+
   /** Totals for the door: how many tickets were sold, how many passed, how many are left. */
   stats(): { payments: number; closedPayments: number; tickets: number; passed: number; remaining: number } {
     const row = this.db.prepare(`

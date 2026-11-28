@@ -36,3 +36,25 @@ describe('door statistics', () => {
     assert.ok(text.includes('Осталось: 4'));
   });
 });
+
+describe('reset of attendance', () => {
+  it('reopens every group and keeps the check-in journal', () => {
+    const store = new Store(':memory:');
+    store.upsertPayments([
+      { rrn: '200000000001', amount: 40, quantity: 2, needsReview: false, paidAt: '2026-11-28 20:27:00', description: '' },
+      { rrn: '200000000002', amount: 60, quantity: 3, needsReview: false, paidAt: '2026-11-28 20:41:00', description: '' },
+    ]);
+    markAllPassed(store, '200000000001', 42);
+    markPassedCount(store, '200000000002', 1, 42);
+
+    assert.equal(store.resetAttendance(), 2);
+    const stats = store.stats();
+    assert.equal(stats.passed, 0);
+    assert.equal(stats.closedPayments, 0);
+    assert.equal(stats.remaining, 5);
+    const journal = (store as unknown as { db: { prepare(sql: string): { get(): { n: number } } } })
+      .db.prepare('SELECT COUNT(*) AS n FROM checkins').get().n;
+    assert.equal(journal, 2);
+    store.close();
+  });
+});
