@@ -132,7 +132,7 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
         const result = store.upsertPayments(inputs);
         const review = inputs.filter(i => i.needsReview).length;
         return ctx.reply(
-          `Загружено из ${step.fileName}: новых ${result.inserted}, обновлено ${result.updated}, пропущено строк ${parsed.skipped}.` +
+          `Загружено из ${step.fileName}: новых ${result.inserted}, обновлено ${result.updated}, пропущено строк без RRN или суммы ${parsed.skipped}, неуспешных и возвратов ${parsed.notPaid}.` +
           (review > 0 ? `\nНа проверку (сумма не делится на цену): ${review}.` : '') +
           '\nТеперь ищите по RRN.',
         );

@@ -62,6 +62,22 @@ describe('parseStatement', () => {
   });
 });
 
+describe('parseStatement on the bank export', () => {
+  it('reads the Azerbaijani export and keeps only successful sales that were not refunded', () => {
+    const data = csv([
+      'Ödəniş İD,Geri Qaytarılma İD,RRN,Məbləğ,Valyuta,Ödəniş Tipi,Status,Geri Qaytarıldı,Yaranma tarixi,Ödəniş tarixi,Terminal İd',
+      'a1,,272119705,20,azn,satış,uğurlu,Xeyr,2026-11-28 20:40:32,2026-11-28 20:41:21,EC1',
+      'a2,,272113185,40,azn,satış,uğursuz,Xeyr,2026-11-28 20:26:22,2026-11-28 20:27:42,EC1',
+      'a3,,272110000,60,azn,satış,uğurlu,Bəli,2026-11-28 20:00:00,2026-11-28 20:01:00,EC1',
+      'a4,,272111111,60,azn,geri qaytarma,uğurlu,Xeyr,2026-11-28 20:00:00,2026-11-28 20:01:00,EC1',
+    ].join('\n'));
+    const result = parseStatement(data);
+    assert.deepEqual(result.rows.map(r => r.rrn), ['272119705']);
+    assert.equal(result.rows[0].paidAt, '2026-11-28 20:41:21');
+    assert.equal(result.notPaid, 3);
+  });
+});
+
 describe('quantityFor', () => {
   it('divides the amount by the ticket price and flags inexact results', () => {
     assert.deepEqual(quantityFor(80, 20), { quantity: 4, exact: true });
