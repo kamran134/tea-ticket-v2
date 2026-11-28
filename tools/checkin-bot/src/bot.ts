@@ -1,7 +1,10 @@
-import { Bot, InlineKeyboard } from 'grammy';
+import { Bot, InlineKeyboard, Keyboard } from 'grammy';
 import { parseStatement, quantityFor } from './statement';
 import {
+  SEARCH_BUTTON,
+  STATS_BUTTON,
   findOpenByTime,
+  formatStats,
   markAllPassed,
   markPassedCount,
   parsePassedCount,
@@ -21,10 +24,13 @@ export interface BotDeps {
   allowedIds: ReadonlySet<number>;
 }
 
+const MENU = new Keyboard().text(SEARCH_BUTTON).text(STATS_BUTTON).resized().persistent();
+
 const HELP = [
   'Введите 4 цифры: часы и минуты оплаты, например 2041.',
   '',
   '/upload — загрузить выписку (CSV или Excel)',
+  '/stats — статистика: прошло и осталось',
   '/cancel — отменить текущий шаг',
 ].join('\n');
 
@@ -64,7 +70,9 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
     await next();
   });
 
-  bot.command(['start', 'help'], ctx => ctx.reply(HELP));
+  bot.command(['start', 'help'], ctx => ctx.reply(HELP, { reply_markup: MENU }));
+
+  bot.command('stats', ctx => ctx.reply(formatStats(store.stats()), { reply_markup: MENU }));
 
   bot.command('cancel', ctx => {
     pending.delete(ctx.chat.id);
@@ -164,8 +172,15 @@ ${formatPayment(result.payment)}`);
       return ctx.reply('Эта запись уже закрыта или не найдена.');
     }
 
+    if (text === SEARCH_BUTTON) {
+      return ctx.reply('Введите 4 цифры времени оплаты: часы и минуты, например 2041.', { reply_markup: MENU });
+    }
+    if (text === STATS_BUTTON) {
+      return ctx.reply(formatStats(store.stats()), { reply_markup: MENU });
+    }
+
     const hhmm = parseTimeQuery(text);
-    if (!hhmm) return ctx.reply('Нужно 4 цифры: часы и минуты, например 2041.');
+    if (!hhmm) return ctx.reply('Нужно 4 цифры: часы и минуты, например 2041.', { reply_markup: MENU });
     const matches = findOpenByTime(store, hhmm);
     if (matches.length === 0) {
       return ctx.reply(`Оплат в ${hhmm} среди открытых нет.`);

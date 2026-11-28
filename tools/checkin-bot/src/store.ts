@@ -128,6 +128,19 @@ export class Store {
     return row ? toRecord(row) : null;
   }
 
+  /** Totals for the door: how many tickets were sold, how many passed, how many are left. */
+  stats(): { payments: number; closedPayments: number; tickets: number; passed: number; remaining: number } {
+    const row = this.db.prepare(`
+      SELECT
+        COUNT(*) AS payments,
+        COALESCE(SUM(closed), 0) AS closedPayments,
+        COALESCE(SUM(quantity), 0) AS tickets,
+        COALESCE(SUM(attended), 0) AS passed
+      FROM payments
+    `).get() as { payments: number; closedPayments: number; tickets: number; passed: number };
+    return { ...row, remaining: row.tickets - row.passed };
+  }
+
   /** All open payments, oldest first. Lookups by time filter this list. */
   listOpen(): PaymentRecord[] {
     const rows = this.db.prepare(`
