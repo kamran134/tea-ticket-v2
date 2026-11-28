@@ -4,8 +4,8 @@ import {
   findOpenByTime,
   findOpenPayments,
   markAllPassed,
-  markPassedOutOf,
-  parsePassedOutOf,
+  markPassedCount,
+  parsePassedCount,
   parseTimeQuery,
 } from './search';
 import type { PaymentRecord, Store } from './store';
@@ -128,7 +128,7 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
       if (!ctx.chat) return ctx.answerCallbackQuery();
       pending.set(ctx.chat.id, { kind: 'passed', rrn });
       await ctx.answerCallbackQuery();
-      return ctx.reply(`Сколько прошло из ${payment.quantity}? Напишите, например: 2 из ${payment.quantity}`);
+      return ctx.reply(`Сколько прошло из ${payment.quantity}? Напишите одно число, например: 2`);
     }
     return ctx.answerCallbackQuery();
   });
@@ -165,15 +165,13 @@ export function createBot({ token, store, allowedIds }: BotDeps): Bot {
     }
 
     if (step?.kind === 'passed') {
-      const parsed = parsePassedOutOf(text);
-      if (!parsed) return ctx.reply('Напишите в формате «2 из 4».');
+      const passed = parsePassedCount(text);
+      if (passed === null) return ctx.reply('Напишите одно число, например: 2');
       pending.delete(chatId);
-      const result = markPassedOutOf(store, step.rrn, parsed.passed, parsed.total, ctx.from!.id);
+      const result = markPassedCount(store, step.rrn, passed, ctx.from!.id);
       if (result.ok) {
-        return ctx.reply(`Записано.\n${formatPayment(result.payment)}`);
-      }
-      if (result.reason === 'total_mismatch') {
-        return ctx.reply(`В группе ${result.payment?.quantity ?? '?'} билетов, а не ${parsed.total}. Попробуйте снова через кнопку.`);
+        return ctx.reply(`Записано.
+${formatPayment(result.payment)}`);
       }
       if (result.reason === 'passed_out_of_range') {
         return ctx.reply(`Число должно быть от 0 до ${result.payment?.quantity ?? '?'}.`);

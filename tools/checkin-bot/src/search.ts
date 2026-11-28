@@ -40,16 +40,15 @@ export function extractHhmm(paidAt: string | null): string | null {
   return `${match[1].padStart(2, '0')}:${match[2]}`;
 }
 
-/** Reads "3 из 4" (also "3/4"). Returns null when the text has another shape. */
-export function parsePassedOutOf(text: string): { passed: number; total: number } | null {
-  const match = /^\s*(\d+)\s*(?:из|\/)\s*(\d+)\s*$/iu.exec(text);
-  if (!match) return null;
-  return { passed: Number(match[1]), total: Number(match[2]) };
+/** Reads a single count such as "2". Returns null for anything that is not a whole number. */
+export function parsePassedCount(text: string): number | null {
+  const match = /^\s*(\d+)\s*$/.exec(text);
+  return match ? Number(match[1]) : null;
 }
 
 export type MarkResult =
   | { ok: true; payment: PaymentRecord }
-  | { ok: false; reason: 'not_found' | 'closed' | 'total_mismatch' | 'passed_out_of_range'; payment?: PaymentRecord };
+  | { ok: false; reason: 'not_found' | 'closed' | 'passed_out_of_range'; payment?: PaymentRecord };
 
 /** Everyone in the group passed: the payment leaves the search for good. */
 export function markAllPassed(store: Store, rrn: string, tgId: number): MarkResult {
@@ -60,20 +59,13 @@ export function markAllPassed(store: Store, rrn: string, tgId: number): MarkResu
 }
 
 /**
- * Some of the group passed. The number is the running total, not an increment. The total
- * must match the group size from the statement, so a typo cannot silently change the group.
+ * Some of the group passed. The number is the running total, not an increment. The group
+ * size comes from the statement, so the staff member only types how many came in.
  */
-export function markPassedOutOf(
-  store: Store,
-  rrn: string,
-  passed: number,
-  total: number,
-  tgId: number,
-): MarkResult {
+export function markPassedCount(store: Store, rrn: string, passed: number, tgId: number): MarkResult {
   const current = store.getPayment(rrn);
   if (!current) return { ok: false, reason: 'not_found' };
   if (current.closed) return { ok: false, reason: 'closed', payment: current };
-  if (total !== current.quantity) return { ok: false, reason: 'total_mismatch', payment: current };
   if (passed < 0 || passed > current.quantity) return { ok: false, reason: 'passed_out_of_range', payment: current };
   return { ok: true, payment: store.recordAttendance(rrn, passed, tgId) };
 }

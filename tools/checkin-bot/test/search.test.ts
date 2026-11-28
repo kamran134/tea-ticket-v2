@@ -7,8 +7,8 @@ import {
   findOpenByTime,
   findOpenPayments,
   markAllPassed,
-  markPassedOutOf,
-  parsePassedOutOf,
+  markPassedCount,
+  parsePassedCount,
   parseTimeQuery,
 } from '../src/search';
 
@@ -39,7 +39,7 @@ describe('search', () => {
   });
 
   it('keeps a partly attended payment in search', () => {
-    markPassedOutOf(store, '123456789012', 2, 4, TG_ID);
+    markPassedCount(store, '123456789012', 2, TG_ID);
     const [found] = findOpenPayments(store, '123');
     assert.equal(found.attended, 2);
     assert.equal(found.closed, false);
@@ -48,35 +48,29 @@ describe('search', () => {
 
 describe('check-in marks', () => {
   it('sets the running total, not an increment', () => {
-    markPassedOutOf(store, '123456789012', 2, 4, TG_ID);
-    const result = markPassedOutOf(store, '123456789012', 3, 4, TG_ID);
+    markPassedCount(store, '123456789012', 2, TG_ID);
+    const result = markPassedCount(store, '123456789012', 3, TG_ID);
     assert.equal(result.ok && result.payment.attended, 3);
   });
 
   it('closes the payment when the total reaches the group size', () => {
-    const result = markPassedOutOf(store, '123456789012', 4, 4, TG_ID);
+    const result = markPassedCount(store, '123456789012', 4, TG_ID);
     assert.equal(result.ok && result.payment.closed, true);
   });
 
-  it('refuses a group size that does not match the statement', () => {
-    const result = markPassedOutOf(store, '123456789012', 2, 5, TG_ID);
-    assert.equal(result.ok, false);
-    assert.equal(!result.ok && result.reason, 'total_mismatch');
-  });
-
   it('refuses a count outside the group', () => {
-    const result = markPassedOutOf(store, '123456789012', 5, 4, TG_ID);
+    const result = markPassedCount(store, '123456789012', 5, TG_ID);
     assert.equal(!result.ok && result.reason, 'passed_out_of_range');
   });
 
   it('refuses to change a closed payment', () => {
     markAllPassed(store, '123456789012', TG_ID);
-    const result = markPassedOutOf(store, '123456789012', 1, 4, TG_ID);
+    const result = markPassedCount(store, '123456789012', 1, TG_ID);
     assert.equal(!result.ok && result.reason, 'closed');
   });
 
   it('keeps attendance when the same statement is uploaded again', () => {
-    markPassedOutOf(store, '123456789012', 2, 4, TG_ID);
+    markPassedCount(store, '123456789012', 2, TG_ID);
     store.upsertPayments([
       { rrn: '123456789012', amount: 80, quantity: 4, needsReview: false, paidAt: '2026-12-04', description: 'снова' },
     ]);
@@ -86,7 +80,7 @@ describe('check-in marks', () => {
   });
 
   it('records every mark in the journal', () => {
-    markPassedOutOf(store, '123456789012', 2, 4, TG_ID);
+    markPassedCount(store, '123456789012', 2, TG_ID);
     markAllPassed(store, '123456789012', TG_ID);
     const count = (store as unknown as { db: { prepare(sql: string): { get(): { n: number } } } })
       .db.prepare('SELECT COUNT(*) AS n FROM checkins').get().n;
@@ -94,11 +88,12 @@ describe('check-in marks', () => {
   });
 });
 
-describe('parsePassedOutOf', () => {
-  it('reads "2 из 4" and "2/4"', () => {
-    assert.deepEqual(parsePassedOutOf('2 из 4'), { passed: 2, total: 4 });
-    assert.deepEqual(parsePassedOutOf('2/4'), { passed: 2, total: 4 });
-    assert.equal(parsePassedOutOf('два из четырёх'), null);
+describe('parsePassedCount', () => {
+  it('reads a single whole number', () => {
+    assert.equal(parsePassedCount('2'), 2);
+    assert.equal(parsePassedCount(' 0 '), 0);
+    assert.equal(parsePassedCount('2 из 4'), null);
+    assert.equal(parsePassedCount('два'), null);
   });
 });
 
