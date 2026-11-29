@@ -202,6 +202,8 @@ export interface PaymentRequestRow {
   createdAt: string;
   /** Set when the buyer ticked "I paid". Not a verified payment. */
   buyerConfirmedAt: string | null;
+  /** Set the first time the buyer opened the payment link. */
+  linkOpenedAt: string | null;
 }
 
 export type PromoDiscountType = 'PERCENT' | 'FIXED';

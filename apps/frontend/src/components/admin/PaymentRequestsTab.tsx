@@ -84,6 +84,7 @@ export function PaymentRequestsTab({ venues }: Props) {
               <th className="py-2 pr-4 font-medium">Телефон</th>
               <th className="py-2 pr-4 font-medium">Билетов</th>
               <th className="py-2 pr-4 font-medium">Сумма</th>
+              <th className="py-2 pr-4 font-medium">Открыл оплату</th>
               <th className="py-2 pr-4 font-medium">Нажал «Оплачено»</th>
             </tr>
           </thead>
@@ -96,6 +97,11 @@ export function PaymentRequestsTab({ venues }: Props) {
                 <td className="py-2 pr-4">{r.quantity}</td>
                 <td className="py-2 pr-4 whitespace-nowrap">{formatPrice(Number(r.amount), currency)}</td>
                 <td className="py-2 pr-4 whitespace-nowrap">
+                  {r.linkOpenedAt
+                    ? <span>{new Date(r.linkOpenedAt).toLocaleString('ru-RU')}</span>
+                    : <span className="text-gray-400">—</span>}
+                </td>
+                <td className="py-2 pr-4 whitespace-nowrap">
                   {r.buyerConfirmedAt
                     ? <span className="text-green-700">{new Date(r.buyerConfirmedAt).toLocaleString('ru-RU')}</span>
                     : <span className="text-gray-400">—</span>}
@@ -104,7 +110,7 @@ export function PaymentRequestsTab({ venues }: Props) {
             ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-gray-400">Заявок пока нет</td>
+                <td colSpan={7} className="py-6 text-center text-gray-400">Заявок пока нет</td>
               </tr>
             )}
           </tbody>

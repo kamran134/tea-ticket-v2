@@ -240,3 +240,33 @@ describe('POST /api/payment-requests/:id/buyer-confirm', () => {
       .expect(404);
   });
 });
+
+describe('POST /api/payment-requests/:id/link-open', () => {
+  it('records the first time the buyer opened the link and keeps it on repeat', async () => {
+    const { token } = await seedSuperAdmin(prisma);
+    const { id: venueId } = await createConfiguredVenue(token);
+    const created = await request(app)
+      .post('/api/payment-requests')
+      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 1 })
+      .expect(201);
+    const requestId = created.body.data.id as string;
+
+    const first = await request(app).post(`/api/payment-requests/${requestId}/link-open`).expect(200);
+    const firstAt = first.body.data.linkOpenedAt as string;
+    expect(Number.isNaN(Date.parse(firstAt))).toBe(false);
+
+    const second = await request(app).post(`/api/payment-requests/${requestId}/link-open`).expect(200);
+    expect(second.body.data.linkOpenedAt).toBe(firstAt);
+
+    const list = await request(app)
+      .get(`/api/payment-requests?venueId=${venueId}`)
+      .set(auth(token))
+      .expect(200);
+    expect(list.body.data[0].linkOpenedAt).toBe(firstAt);
+    expect(list.body.data[0].buyerConfirmedAt).toBeNull();
+  });
+
+  it('answers 404 for an unknown request id', async () => {
+    await request(app).post('/api/payment-requests/does-not-exist/link-open').expect(404);
+  });
+});

@@ -267,6 +267,13 @@ export const api = {
     });
   },
 
+  /** Records that the buyer opened the payment link. Fire-and-forget: the buyer is never blocked by it. */
+  async markPaymentLinkOpened(id: string): Promise<{ id: string; linkOpenedAt: string }> {
+    return request(`/api/payment-requests/${encodeURIComponent(id)}/link-open`, {
+      method: 'POST',
+    });
+  },
+
   async confirmPaymentRequest(id: string): Promise<{ id: string; buyerConfirmedAt: string }> {
     return request(`/api/payment-requests/${encodeURIComponent(id)}/buyer-confirm`, {
       method: 'POST',

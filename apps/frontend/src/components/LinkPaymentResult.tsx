@@ -60,6 +60,10 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
           href={result.paymentUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => {
+            // Not awaited: opening the payment page must never wait on our server.
+            api.markPaymentLinkOpened(result.id).catch(() => undefined);
+          }}
           className="block w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover transition-colors"
         >
           {t('linkCheckout.openPayment')}

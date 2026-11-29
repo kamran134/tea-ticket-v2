@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
@@ -14,6 +14,41 @@ const createRequestSchema = z.object({
   phone: z.string().trim().min(7).max(20),
   quantity: z.number().int().min(1).max(MAX_TICKETS_PER_BUYER),
 });
+
+type StampField = 'buyerConfirmedAt' | 'linkOpenedAt';
+
+/**
+ * Sets a timestamp on a payment request the first time it is called. Repeat calls keep the
+ * first time, so a double click or a reload does not move it.
+ */
+async function stampFirstTime(
+  prisma: PrismaClient,
+  field: StampField,
+  id: string,
+  res: Response,
+): Promise<Response> {
+  if (!id || id.length > 100) {
+    return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'Invalid payment request id');
+  }
+  try {
+    const existing = await prisma.paymentRequest.findUnique({
+      where: { id },
+      select: { id: true, buyerConfirmedAt: true, linkOpenedAt: true },
+    });
+    if (!existing) throw new AppError(ErrorCodes.NOT_FOUND, 'Payment request not found', 404);
+
+    const current = existing[field];
+    const at = current ?? new Date();
+    if (!current) {
+      await prisma.paymentRequest.update({ where: { id }, data: { [field]: at } });
+    }
+    return res.json({ success: true, data: { id, [field]: at.toISOString() } });
+  } catch (err) {
+    if (err instanceof AppError) return failApp(res, err);
+    console.error('[payment-requests.stamp]', field, err);
+    return res.status(500).json({ success: false, error: 'Failed to record the action' });
+  }
+}
 
 /**
  * Link-based checkout (PAYMENT_PROVIDER=none). Nothing is reserved: the request is stored
@@ -73,34 +108,16 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
 
   /**
    * The buyer ticks "I paid" on the payment screen. This only records a claim for the admin
-   * to check against the receipt; it does not mark anything as paid. Repeat calls keep the first time.
+   * to check against the receipt; it does not mark anything as paid.
    */
-  router.post('/:id/buyer-confirm', registerRateLimit, async (req, res) => {
-    const id = req.params.id;
-    if (!id || id.length > 100) {
-      return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'Invalid payment request id');
-    }
-    try {
-      const existing = await prisma.paymentRequest.findUnique({
-        where: { id },
-        select: { id: true, buyerConfirmedAt: true },
-      });
-      if (!existing) throw new AppError(ErrorCodes.NOT_FOUND, 'Payment request not found', 404);
+  router.post('/:id/buyer-confirm', registerRateLimit, (req, res) =>
+    stampFirstTime(prisma, 'buyerConfirmedAt', req.params.id, res),
+  );
 
-      const confirmedAt = existing.buyerConfirmedAt ?? new Date();
-      if (!existing.buyerConfirmedAt) {
-        await prisma.paymentRequest.update({
-          where: { id },
-          data: { buyerConfirmedAt: confirmedAt },
-        });
-      }
-      return res.json({ success: true, data: { id, buyerConfirmedAt: confirmedAt.toISOString() } });
-    } catch (err) {
-      if (err instanceof AppError) return failApp(res, err);
-      console.error('[payment-requests.buyer-confirm]', err);
-      return res.status(500).json({ success: false, error: 'Failed to record confirmation' });
-    }
-  });
+  /** The buyer opened the payment link. Records who reached the payment page. */
+  router.post('/:id/link-open', registerRateLimit, (req, res) =>
+    stampFirstTime(prisma, 'linkOpenedAt', req.params.id, res),
+  );
 
   // Admin list: same ownership rules as tickets — Super Admin sees all, others only their events.
   router.get('/', requireAuth, requirePermission('tickets.view'), async (req, res) => {
@@ -121,6 +138,7 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
           amount: true,
           createdAt: true,
           buyerConfirmedAt: true,
+          linkOpenedAt: true,
         },
       });
       return res.json({

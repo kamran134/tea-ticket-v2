@@ -153,6 +153,8 @@ model PaymentRequest {
   createdAt        DateTime  @default(now())
   // Set when the buyer ticks "I paid" on the payment screen. A claim, not a verified payment.
   buyerConfirmedAt DateTime?
+  // Set the first time the buyer opens the payment link. Shows who reached the payment page.
+  linkOpenedAt DateTime?
 
   @@index([venueId, createdAt])
 }
