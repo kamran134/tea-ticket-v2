@@ -116,6 +116,7 @@ const en = {
     buying: 'Processing...',
     buy: 'Buy',
     priceFrom: 'from {{price}}',
+    ticketPrice: 'Ticket price: {{price}}',
     tableTitle: 'Table {{number}}',
     registerError: 'Registration error',
     promoLabel: 'Promo code',

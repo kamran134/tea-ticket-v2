@@ -86,6 +86,7 @@ export function RegisterForm({ slug }: Props) {
         currency={venue.currency}
         minPrice={isPastEvent(venue) ? null : unitPrice}
         hasPriceRange={false}
+        ticketPriceLabel
       />
       <FormattedDescription html={localizedVenueDescription(venue, i18n.language)} className="text-sm text-gray-600 text-left" />
     </div>

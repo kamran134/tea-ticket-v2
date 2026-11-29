@@ -118,6 +118,7 @@ const ru = {
     buying: 'Покупка...',
     buy: 'Купить',
     priceFrom: 'от {{price}}',
+    ticketPrice: 'Цена билета: {{price}}',
     tableTitle: 'Стол {{number}}',
     registerError: 'Ошибка при регистрации',
     promoLabel: 'Промокод',

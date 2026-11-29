@@ -16,6 +16,8 @@ interface Props {
   minPrice: number | null;
   /** True when zone prices differ (show "from min"). */
   hasPriceRange: boolean;
+  /** Event page: show the single ticket price as "Цена билета: N". */
+  ticketPriceLabel?: boolean;
 }
 
 /**
@@ -32,15 +34,18 @@ export function EventPoster({
   currency,
   minPrice,
   hasPriceRange,
+  ticketPriceLabel = false,
 }: Props) {
   const { t } = useTranslation();
 
   const priceLabel =
     minPrice == null
       ? null
-      : hasPriceRange
-        ? t('register.priceFrom', { price: formatPrice(minPrice, currency) })
-        : formatPrice(minPrice, currency);
+      : ticketPriceLabel
+        ? t('register.ticketPrice', { price: formatPrice(minPrice, currency) })
+        : hasPriceRange
+          ? t('register.priceFrom', { price: formatPrice(minPrice, currency) })
+          : formatPrice(minPrice, currency);
 
   return (
     <div className="relative aspect-[16/9] rounded-2xl overflow-hidden shadow-lg bg-gradient-to-br from-brand/25 to-amber-100">

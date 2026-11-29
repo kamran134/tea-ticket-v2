@@ -65,6 +65,13 @@ function AboutContent({ lang }: { lang: Lang }) {
 
   return (
     <div className="space-y-10 text-[15px] leading-relaxed text-gray-700">
+      <img
+        src="/about-band.webp"
+        alt={copy.title}
+        width={2000}
+        height={1000}
+        className="w-full h-auto rounded-2xl shadow-lg"
+      />
       <h1 className="text-2xl sm:text-3xl font-bold text-brand tracking-tight text-center">
         {copy.title}
       </h1>

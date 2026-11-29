@@ -116,6 +116,7 @@ const az = {
     buying: 'Alınır...',
     buy: 'Al',
     priceFrom: '{{price}}-dən',
+    ticketPrice: 'Bilet qiyməti: {{price}}',
     tableTitle: 'Masa {{number}}',
     registerError: 'Qeydiyyat xətası',
     promoLabel: 'Promo kod',
