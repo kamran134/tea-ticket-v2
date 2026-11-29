@@ -1,5 +1,6 @@
 const ru = {
   common: {
+    soon: 'Скоро',
     city: 'Баку',
     loading: 'Загрузка...',
     done: 'Готово',

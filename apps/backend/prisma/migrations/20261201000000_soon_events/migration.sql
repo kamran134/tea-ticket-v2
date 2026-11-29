@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Venue" ALTER COLUMN "date" DROP NOT NULL,
+ADD COLUMN "soon" BOOLEAN NOT NULL DEFAULT false;

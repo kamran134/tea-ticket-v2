@@ -316,7 +316,7 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
       if (!venue) {
         throw new AppError(ErrorCodes.EVENT_NOT_FOUND, 'Event not found', 404);
       }
-      if (!venue.active || venue.date < now) {
+      if (!venue.active || (venue.date !== null && venue.date < now)) {
         throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Event is not available for purchase', 409);
       }
 

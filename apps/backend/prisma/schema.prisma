@@ -122,8 +122,10 @@ model Venue {
   id             String     @id @default(cuid())
   name           String
   slug           String     @unique
-  date           DateTime
+  date           DateTime?
   active         Boolean    @default(true)
+  // Announced without a date or place yet. The public list shows it as "soon".
+  soon           Boolean    @default(false)
   currency       String     @default("₼")
   floorPlanImage String?
   posterImage    String?

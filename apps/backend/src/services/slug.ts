@@ -24,6 +24,12 @@ export function slugify(text: string): string {
     .slice(0, 80);
 }
 
+/** Slug for an announced event that has no date yet: name plus a short unique suffix. */
+export function generateSoonSlug(name: string): string {
+  const base = slugify(name) || 'event';
+  return `${base}-${Date.now().toString(36)}`;
+}
+
 export function generateVenueSlug(name: string, date: Date): string {
   const datePart = date.toISOString().slice(0, 10);
   const base = slugify(name);

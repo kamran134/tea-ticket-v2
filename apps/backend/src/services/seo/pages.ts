@@ -75,7 +75,7 @@ async function loadEventPage(prisma: PrismaClient, path: string, slug: string, n
 
   const { id: _id, ...fields } = venue;
   // Same cut-off as ticket registration (routes/tickets.ts): sales stop at the start time.
-  if (venue.date < now) return { kind: 'past-event', path, event: { ...fields, prices: [] } };
+  if (venue.date !== null && venue.date < now) return { kind: 'past-event', path, event: { ...fields, prices: [] } };
 
   const zones = await loadZonesWithAvailability(prisma, venue.id);
   return {

@@ -73,7 +73,7 @@ export function Afisha() {
                   </div>
                   <a href={`/e/${v.slug}`} className="block p-4">
                     <h2 data-testid="event-open" className="font-semibold text-gray-800 text-lg">{v.name}</h2>
-                    <p className="text-sm text-gray-500 mt-1">{formatEventDate(v.date)}</p>
+                    <p className="text-sm text-gray-500 mt-1">{v.date ? formatEventDate(v.date) : t('common.soon')}</p>
                   </a>
                 </article>
               ))}

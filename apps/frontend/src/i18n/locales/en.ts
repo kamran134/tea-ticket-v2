@@ -1,5 +1,6 @@
 const en = {
   common: {
+    soon: 'Soon',
     city: 'Baku',
     loading: 'Loading...',
     done: 'Done',

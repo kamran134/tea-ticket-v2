@@ -6,7 +6,8 @@ import { EventShareActions } from './EventShareActions';
 interface Props {
   name: string;
   slug: string;
-  date: string;
+  /** Null for an announced (SOON) event without a date yet. */
+  date: string | null;
   /** "Hall, address, city" — whatever is known. */
   place?: string;
   posterImage: string | null;
@@ -67,7 +68,7 @@ export function EventPoster({
           )}
         </div>
         <p className="mt-1.5 text-sm sm:text-base text-white/90">
-          {formatEventDateTime(date)}
+          {date ? formatEventDateTime(date) : t('common.soon')}
         </p>
         {place && (
           <p className="mt-0.5 text-sm text-white/85">{place}</p>

@@ -472,7 +472,9 @@ export const api = {
 
   async createVenue(data: {
     name: string;
-    date: string;
+    /** Omitted for an announced (SOON) event. */
+    date?: string;
+    soon?: boolean;
     slug?: string;
     description?: string | null;
     descriptionAz?: string | null;

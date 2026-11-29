@@ -82,7 +82,7 @@ export function buildMusicEventJsonLd(event: SeoEvent, origin: string, lang: Seo
     '@type': 'MusicEvent',
     name: event.name,
     url: pageUrl,
-    startDate: event.date.toISOString(),
+    startDate: event.date?.toISOString(),
     eventStatus: `${SCHEMA}/EventScheduled`,
     eventAttendanceMode: `${SCHEMA}/OfflineEventAttendanceMode`,
     inLanguage: lang,
