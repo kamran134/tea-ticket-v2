@@ -1,5 +1,6 @@
 // Contact channels for Header/Footer. Empty social/phone values are not rendered.
-export const WHATSAPP_URL = '';
+export const WHATSAPP_URL = 'https://wa.me/994515787483';
+export const WHATSAPP_DISPLAY = '+994 51 578 7483';
 export const PHONE_DISPLAY = '+994 10 475 95 37';
 export const PHONE_HREF = 'tel:+994104759537';
 export const EMAIL = 'support@birmanat.band';

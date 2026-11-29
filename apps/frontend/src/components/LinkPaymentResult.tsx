@@ -5,6 +5,7 @@ import { api } from '../services/api';
 import { translateApiError } from '../i18n/apiErrors';
 import type { PaymentRequestResult } from '../types';
 import { formatPrice } from '../i18n/format';
+import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../lib/site';
 
 interface Props {
   result: PaymentRequestResult;
@@ -70,6 +71,12 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
         </a>
 
         <p className="-mt-3 text-xs text-gray-500">{t('linkCheckout.pageHint')}</p>
+        <p className="-mt-2 text-sm text-gray-500">
+          {t('linkCheckout.whatsappHint')}{' '}
+          <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="font-semibold text-green-400 hover:underline whitespace-nowrap">
+            {WHATSAPP_DISPLAY}
+          </a>
+        </p>
         </>
       )}
 

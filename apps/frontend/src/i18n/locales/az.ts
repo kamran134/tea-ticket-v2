@@ -77,6 +77,7 @@ const az = {
     summary: 'Biletlər: {{count}} · Məbləğ: {{amount}} · Ad: {{name}}',
     openPayment: 'Ödəniş səhifəsinə keçid',
     pageHint: 'Ödəniş səhifəsi açılmırsa, zəhmət olmasa səhifəni yeniləyin.',
+    whatsappHint: 'Suallarınız varsa, bu nömrəyə WhatsApp-da yazın:',
     keepReceiptTitle: 'Ödəniş çekini saxlayın!',
     keepReceiptBody: 'Çek həm biletiniz, həm də ödənişin təsdiqidir. Girişdə göstərin.',
     paidCheckbox: 'Təsdiq edirəm ki, bileti linklə ödəmişəm',

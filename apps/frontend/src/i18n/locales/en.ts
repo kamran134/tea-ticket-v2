@@ -77,6 +77,7 @@ const en = {
     summary: 'Tickets: {{count}} · Total: {{amount}} · Name: {{name}}',
     openPayment: 'Go to payment',
     pageHint: 'If the payment page does not open, please refresh this page.',
+    whatsappHint: 'If you have questions, message us on WhatsApp at this number:',
     keepReceiptTitle: 'Save your payment receipt!',
     keepReceiptBody: 'The receipt is your ticket and proof of payment. Show it at the entrance.',
     paidCheckbox: 'I confirm that I have paid for the ticket via the link',
