@@ -48,7 +48,7 @@ export function EventPoster({
           : formatPrice(minPrice, currency);
 
   return (
-    <div className="relative aspect-[16/9] rounded-2xl overflow-hidden shadow-lg bg-gradient-to-br from-brand/25 to-amber-100">
+    <div className="relative aspect-auto min-h-[300px] sm:min-h-0 sm:aspect-[16/9] rounded-2xl overflow-hidden shadow-lg bg-gradient-to-br from-brand/25 to-amber-100">
       {posterImage ? (
         <img
           src={posterImage}
