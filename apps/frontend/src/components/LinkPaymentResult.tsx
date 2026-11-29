@@ -52,16 +52,20 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
         <QRCodeSVG value={result.paymentUrl} size={200} />
       </div>
 
-      <a
-        href={result.paymentUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="block w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover transition-colors"
-      >
-        {t('linkCheckout.openPayment')}
-      </a>
+      {!confirmedAt && (
+        <>
+        <a
+          href={result.paymentUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover transition-colors"
+        >
+          {t('linkCheckout.openPayment')}
+        </a>
 
-      <p className="-mt-3 text-xs text-gray-500">{t('linkCheckout.pageHint')}</p>
+        <p className="-mt-3 text-xs text-gray-500">{t('linkCheckout.pageHint')}</p>
+        </>
+      )}
 
       <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm text-amber-900">
         <p className="font-semibold">{t('linkCheckout.keepReceiptTitle')}</p>
