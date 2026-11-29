@@ -168,6 +168,7 @@ function VenueDateTimeFields({
   onTimeChange,
   className,
   required,
+  disabled = false,
 }: {
   date: string;
   time: string;
@@ -175,6 +176,8 @@ function VenueDateTimeFields({
   onTimeChange: (value: string) => void;
   className: string;
   required?: boolean;
+  /** SOON events have no date yet, so both pickers are switched off. */
+  disabled?: boolean;
 }) {
   const [now, setNow] = useState(() => new Date());
 
@@ -214,7 +217,8 @@ function VenueDateTimeFields({
           max={maxDate}
           onFocus={refreshNow}
           onChange={e => handleDateChange(e.target.value)}
-          required={required}
+          required={required && !disabled}
+          disabled={disabled}
         />
       </label>
       <label className="block min-w-0">
@@ -227,7 +231,8 @@ function VenueDateTimeFields({
           min={minTime}
           onFocus={refreshNow}
           onChange={e => handleTimeChange(e.target.value)}
-          required={required}
+          required={required && !disabled}
+          disabled={disabled}
         />
       </label>
     </div>
@@ -245,6 +250,7 @@ export function ManagePanel() {
   const [newVenueName, setNewVenueName] = useState('');
   const [newVenueDate, setNewVenueDate] = useState('');
   const [newVenueTime, setNewVenueTime] = useState('');
+  const [newVenueSoon, setNewVenueSoon] = useState(false);
   const [newVenueDescriptions, setNewVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [newVenueAgeRating, setNewVenueAgeRating] = useState('');
   const [newVenuePlace, setNewVenuePlace] = useState<VenuePlace>(() => emptyVenuePlace());
@@ -289,8 +295,9 @@ export function ManagePanel() {
   // Auto-suggest a slug from name+date until the admin edits it by hand
   useEffect(() => {
     if (slugManuallyEdited) return;
-    setNewVenueSlug(generateVenueSlug(newVenueName, newVenueDate));
-  }, [newVenueName, newVenueDate, slugManuallyEdited]);
+    // A SOON event has no date to put in the slug; the server builds one from the name.
+    setNewVenueSlug(newVenueSoon ? '' : generateVenueSlug(newVenueName, newVenueDate));
+  }, [newVenueName, newVenueDate, newVenueSoon, slugManuallyEdited]);
 
   // Debounced availability check for the new-venue slug
   useEffect(() => {
@@ -322,14 +329,15 @@ export function ManagePanel() {
 
   const createVenue = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isEventSlotAllowed(newVenueDate, newVenueTime)) {
+    if (!newVenueSoon && !isEventSlotAllowed(newVenueDate, newVenueTime)) {
       toast.error(EVENT_SLOT_RANGE_ERROR);
       return;
     }
     try {
       const venue = await api.createVenue({
         name: newVenueName.trim(),
-        date: toIsoFromDateAndTime(newVenueDate, newVenueTime),
+        soon: newVenueSoon,
+        ...(newVenueSoon ? {} : { date: toIsoFromDateAndTime(newVenueDate, newVenueTime) }),
         slug: newVenueSlug || undefined,
         ...venueDescriptionsPayload(newVenueDescriptions),
         ageRating: newVenueAgeRating || null,
@@ -339,6 +347,7 @@ export function ManagePanel() {
       setNewVenueName('');
       setNewVenueDate('');
       setNewVenueTime('');
+      setNewVenueSoon(false);
       setNewVenueDescriptions(emptyVenueDescriptions());
       setNewVenueAgeRating('');
       setNewVenuePlace(emptyVenuePlace());
@@ -354,8 +363,8 @@ export function ManagePanel() {
   const startEditVenue = (v: Venue) => {
     setEditingVenueId(v.id);
     setEditVenueName(v.name);
-    setEditVenueDate(toDateInputValue(v.date));
-    setEditVenueTime(toTimeInputValue(v.date));
+    setEditVenueDate(v.date ? toDateInputValue(v.date) : '');
+    setEditVenueTime(v.date ? toTimeInputValue(v.date) : '');
     setEditVenueDescriptions({
       ru: v.description ?? '',
       az: v.descriptionAz ?? '',
@@ -367,12 +376,14 @@ export function ManagePanel() {
   };
 
   const saveVenueEdit = async (id: string) => {
-    if (!editVenueName.trim() || !editVenueDate || !editVenueTime) return;
     const current = venues.find(v => v.id === id);
-    const unchangedSlot = current
-      && editVenueDate === toDateInputValue(current.date)
-      && editVenueTime === toTimeInputValue(current.date);
-    if (!unchangedSlot && !isEventSlotAllowed(editVenueDate, editVenueTime)) {
+    const hasDate = Boolean(editVenueDate && editVenueTime);
+    // A dated event must keep its date; an announced one may stay without it.
+    if (!editVenueName.trim() || (!hasDate && current?.date)) return;
+    const unchangedSlot = current?.date
+      ? editVenueDate === toDateInputValue(current.date) && editVenueTime === toTimeInputValue(current.date)
+      : false;
+    if (hasDate && !unchangedSlot && !isEventSlotAllowed(editVenueDate, editVenueTime)) {
       toast.error(EVENT_SLOT_RANGE_ERROR);
       return;
     }
@@ -380,7 +391,7 @@ export function ManagePanel() {
     try {
       const updated = await api.updateVenue(id, {
         name: editVenueName.trim(),
-        date: toIsoFromDateAndTime(editVenueDate, editVenueTime),
+        ...(hasDate ? { date: toIsoFromDateAndTime(editVenueDate, editVenueTime) } : {}),
         ...venueDescriptionsPayload(editVenueDescriptions),
         ageRating: editVenueAgeRating || null,
         ...venuePlacePayload(editVenuePlace),
@@ -653,6 +664,15 @@ export function ManagePanel() {
                 onChange={e => setNewVenueName(e.target.value)}
                 required
               />
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4"
+                  checked={newVenueSoon}
+                  onChange={e => setNewVenueSoon(e.target.checked)}
+                />
+                SOON: дата и место пока неизвестны
+              </label>
               <VenueDateTimeFields
                 date={newVenueDate}
                 time={newVenueTime}
@@ -660,6 +680,7 @@ export function ManagePanel() {
                 onTimeChange={setNewVenueTime}
                 className={DATE_TIME_INPUT_CLASS}
                 required
+                disabled={newVenueSoon}
               />
               <VenuePlaceFields value={newVenuePlace} onChange={setNewVenuePlace} />
               <VenueDescriptionFields
@@ -743,7 +764,7 @@ export function ManagePanel() {
                               onDateChange={setEditVenueDate}
                               onTimeChange={setEditVenueTime}
                               className={DATE_TIME_INPUT_CLASS_COMPACT}
-                              required
+                              required={Boolean(v.date)}
                             />
                             <VenuePlaceFields value={editVenuePlace} onChange={setEditVenuePlace} compact />
                             <VenueDescriptionFields
@@ -798,7 +819,7 @@ export function ManagePanel() {
                               </span>
                             </div>
                             <div className="text-sm text-gray-500 mt-0.5">
-                              {new Date(v.date).toLocaleString('ru-RU')}
+                              {v.date ? new Date(v.date).toLocaleString('ru-RU') : 'SOON, дата уточняется'}
                               {v.ageRating ? ` · ${v.ageRating}` : ''}
                               {v.venueName ? ` · ${v.venueName}` : ''}
                             </div>

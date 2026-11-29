@@ -110,8 +110,10 @@ model Venue {
   id              String           @id @default(cuid())
   name            String
   slug            String           @unique
-  date            DateTime
+  date            DateTime?
   active          Boolean          @default(true)
+  // Announced without a date or place yet. The public list shows it as "soon".
+  soon            Boolean          @default(false)
   currency        String           @default("₼")
   floorPlanImage  String?
   posterImage     String?
@@ -154,7 +156,7 @@ model PaymentRequest {
   // Set when the buyer ticks "I paid" on the payment screen. A claim, not a verified payment.
   buyerConfirmedAt DateTime?
   // Set the first time the buyer opens the payment link. Shows who reached the payment page.
-  linkOpenedAt DateTime?
+  linkOpenedAt     DateTime?
 
   @@index([venueId, createdAt])
 }

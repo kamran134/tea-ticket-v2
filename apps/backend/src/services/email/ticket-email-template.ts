@@ -4,7 +4,8 @@ export interface TicketEmailTemplateData {
   checkoutId: string;
   ticketUrl: string;
   eventName: string;
-  eventDate: Date;
+  /** Null for an announced event without a date yet. */
+  eventDate: Date | null;
   buyerName: string;
   zoneName: string;
   seatLabels: string[];
@@ -72,7 +73,9 @@ function placesLine(data: TicketEmailTemplateData): { label: string; value: stri
 }
 
 export function renderTicketConfirmedEmail(data: TicketEmailTemplateData): RenderedTicketEmail {
-  const dates = formatEventDate(data.eventDate);
+  const dates = data.eventDate
+    ? formatEventDate(data.eventDate)
+    : { az: 'Tezliklə', ru: 'Дата уточняется' };
   const places = placesLine(data);
   const total = formatPrice(data.totalAmount, data.currency);
 

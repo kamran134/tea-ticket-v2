@@ -18,7 +18,7 @@ interface Props {
 }
 
 function isPastEvent(venue: Venue): boolean {
-  return new Date(venue.date).getTime() < Date.now();
+  return venue.date !== null && new Date(venue.date).getTime() < Date.now();
 }
 
 /**
@@ -35,7 +35,7 @@ export function RegisterForm({ slug }: Props) {
     document.title = venue
       ? t(isPastEvent(venue) ? 'titles.eventPast' : 'titles.event', {
           name: venue.name,
-          day: formatEventDay(venue.date),
+          day: venue.date ? formatEventDay(venue.date) : t('common.soon'),
         })
       : t('titles.register');
   }, [t, venue]);

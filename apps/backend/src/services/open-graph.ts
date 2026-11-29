@@ -73,7 +73,8 @@ function toDate(iso: string | Date): Date {
 }
 
 /** "8 декабря 2026 г., 20:00" in Baku time, in the given Intl locale. */
-export function formatEventDate(iso: string | Date, locale: string): string {
+export function formatEventDate(iso: string | Date | null, locale: string): string {
+  if (iso === null) return '';
   const d = toDate(iso);
   const day = d.toLocaleDateString(locale, { timeZone: EVENT_TIME_ZONE, day: 'numeric', month: 'long', year: 'numeric' });
   const time = d.toLocaleTimeString(locale, { timeZone: EVENT_TIME_ZONE, hour: '2-digit', minute: '2-digit', hour12: false });
@@ -81,7 +82,8 @@ export function formatEventDate(iso: string | Date, locale: string): string {
 }
 
 /** "8 декабря" in Baku time — short form for titles. */
-export function formatEventDay(iso: string | Date, locale: string): string {
+export function formatEventDay(iso: string | Date | null, locale: string): string {
+  if (iso === null) return '';
   return toDate(iso).toLocaleDateString(locale, { timeZone: EVENT_TIME_ZONE, day: 'numeric', month: 'long' });
 }
 

@@ -6,7 +6,7 @@ import { AuditActions, recordAudit } from '../services/audit';
 import { can } from '../services/permissions';
 import { loadOwnedVenue, venueOwnerWhere, assertVenueAccess } from '../services/venue-access';
 import { uploadFile } from '../services/storage';
-import { generateVenueSlug, slugify } from '../services/slug';
+import { generateSoonSlug, generateVenueSlug, slugify } from '../services/slug';
 import { isNonZoneCell, findTableBlobs } from '../services/gridCells';
 import { prisma } from '../db';
 import { z } from 'zod';
@@ -44,9 +44,10 @@ venuesRouter.get('/', async (req, res) => {
       const ownerFilter = all ? venueOwnerWhere(actorOf(req)) : {};
       const venues = await prisma.venue.findMany({
         where: upcoming
-          ? { active: true, date: { gte: new Date() } }
+          ? { active: true, OR: [{ date: { gte: new Date() } }, { soon: true }] }
           : (all ? ownerFilter : { active: true }),
-        orderBy: { date: upcoming ? 'asc' : 'desc' },
+        // Announced events have no date, so they go after the dated ones.
+        orderBy: upcoming ? { date: { sort: 'asc', nulls: 'last' } } : { date: 'desc' },
       });
       res.json({ success: true, data: all ? venues : venues.map(toPublicVenue) });
     } catch {
@@ -121,7 +122,9 @@ const placeFieldSchema = z
 
 const createVenueSchema = z.object({
   name: z.string().min(1).max(200),
-  date: z.string().datetime(),
+  // Required unless the event is announced as SOON (no date yet).
+  date: z.string().datetime().optional(),
+  soon: z.boolean().optional(),
   slug: z.string().min(1).max(100).optional(),
   description: descriptionSchema,
   descriptionAz: descriptionSchema,
@@ -129,6 +132,9 @@ const createVenueSchema = z.object({
   ageRating: ageRatingSchema,
   venueName: placeFieldSchema,
   venueAddress: placeFieldSchema,
+}).refine(d => d.soon === true || d.date !== undefined, {
+  message: 'Укажите дату мероприятия или отметьте SOON',
+  path: ['date'],
 });
 
 venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (req, res) => {
@@ -136,8 +142,12 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
   if (!parsed.success) {
     return res.status(400).json({ success: false, error: parsed.error.issues[0].message });
   }
-  const date = new Date(parsed.data.date);
-  const slug = parsed.data.slug ? slugify(parsed.data.slug) : generateVenueSlug(parsed.data.name, date);
+  const date = parsed.data.date !== undefined ? new Date(parsed.data.date) : null;
+  const slug = parsed.data.slug
+    ? slugify(parsed.data.slug)
+    : date
+      ? generateVenueSlug(parsed.data.name, date)
+      : generateSoonSlug(parsed.data.name);
   if (!slug) {
     return res.status(400).json({ success: false, error: 'Could not derive a slug from the name' });
   }
@@ -146,6 +156,7 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
       data: {
         name: parsed.data.name,
         date,
+        soon: parsed.data.soon === true,
         currency: CURRENCY,
         slug,
         description: normalizeDescription(parsed.data.description) ?? null,
@@ -205,7 +216,9 @@ const linkTicketPriceSchema = z.number().positive().max(100000).nullable();
 
 const patchVenueSchema = z.object({
   name: z.string().min(1).max(200).optional(),
-  date: z.string().datetime().optional(),
+  // null clears the date (an announced event). Setting a date later turns it into a normal event.
+  date: z.string().datetime().nullable().optional(),
+  soon: z.boolean().optional(),
   active: z.boolean().optional(),
   floorPlanImage: z.string().nullable().optional(),
   posterImage: z.string().nullable().optional(),
@@ -245,7 +258,7 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
       where: { id: req.params.id },
       data: {
         ...rest,
-        ...(date !== undefined && { date: new Date(date) }),
+        ...(date !== undefined && { date: date === null ? null : new Date(date) }),
         ...(normalizedSlug !== undefined && { slug: normalizedSlug }),
         ...(normalizedDescription !== undefined && { description: normalizedDescription }),
         ...(normalizedDescriptionAz !== undefined && { descriptionAz: normalizedDescriptionAz }),

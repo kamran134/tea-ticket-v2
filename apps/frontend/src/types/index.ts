@@ -42,7 +42,9 @@ export interface Venue {
   id: string;
   name: string;
   slug: string;
-  date: string;
+  /** Null for an announced (SOON) event that has no date yet. */
+  date: string | null;
+  soon: boolean;
   active: boolean;
   currency: Currency;
   floorPlanImage: string | null;

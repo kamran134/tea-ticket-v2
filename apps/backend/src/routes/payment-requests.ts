@@ -68,7 +68,7 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
         select: { id: true, active: true, date: true, paymentLinks: true, linkTicketPrice: true },
       });
       if (!venue) throw new AppError(ErrorCodes.EVENT_NOT_FOUND, 'Event not found', 404);
-      if (!venue.active || venue.date.getTime() < Date.now()) {
+      if (!venue.active || (venue.date !== null && venue.date.getTime() < Date.now())) {
         throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Event is not available for purchase', 409);
       }
       if (venue.paymentLinks.length === 0) {

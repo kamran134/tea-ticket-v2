@@ -1,5 +1,6 @@
 const az = {
   common: {
+    soon: 'Tezliklə',
     city: 'Bakı',
     loading: 'Yüklənir...',
     done: 'Hazırdır',

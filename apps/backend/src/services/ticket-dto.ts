@@ -25,10 +25,10 @@ export function placeFields(ticket: {
  * no extra query. Null only if the venue row is missing, which the client renders around.
  */
 export function eventSummary(
-  venue: { name: string; slug: string; date: Date } | null,
-): { name: string; slug: string; date: string } | null {
+  venue: { name: string; slug: string; date: Date | null } | null,
+): { name: string; slug: string; date: string | null } | null {
   if (!venue) return null;
-  return { name: venue.name, slug: venue.slug, date: venue.date.toISOString() };
+  return { name: venue.name, slug: venue.slug, date: venue.date?.toISOString() ?? null };
 }
 
 export function withPlace<T extends { seat?: PlaceSeat | null; table?: PlaceTable | null }>(
