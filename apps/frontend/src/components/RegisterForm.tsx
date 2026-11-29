@@ -9,6 +9,8 @@ import { EventPoster } from './EventPoster';
 import { FormattedDescription } from './FormattedDescription';
 import { localizedVenueDescription } from '../lib/venueDescription';
 import { SupportContact } from './SupportContact';
+import { InstagramIcon } from './InstagramIcon';
+import { INSTAGRAM } from '../lib/site';
 import { LinkCheckout } from './LinkCheckout';
 
 interface Props {
@@ -88,6 +90,25 @@ export function RegisterForm({ slug }: Props) {
         hasPriceRange={false}
         ticketPriceLabel
       />
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <a
+          href={INSTAGRAM}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Instagram"
+          className="text-gray-500 hover:text-brand transition-colors"
+        >
+          <InstagramIcon className="size-5" />
+        </a>
+        <a
+          href={INSTAGRAM}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-gray-700 hover:text-brand transition-colors"
+        >
+          @bir_manat_band
+        </a>
+      </div>
       <FormattedDescription html={localizedVenueDescription(venue, i18n.language)} className="text-sm text-gray-600 text-left" />
     </div>
   );
