@@ -90,7 +90,7 @@ export function RegisterForm({ slug }: Props) {
         hasPriceRange={false}
         ticketPriceLabel
       />
-      <div className="flex items-center justify-between gap-3 text-sm">
+      <div className="flex items-center gap-2 text-sm">
         <a
           href={INSTAGRAM}
           target="_blank"
