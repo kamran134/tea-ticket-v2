@@ -489,7 +489,8 @@ export const api = {
       headers: authHeaders(),
       body: JSON.stringify({
         name: data.name,
-        date: data.date,
+        ...(data.date !== undefined && { date: data.date }),
+        soon: data.soon === true,
         ...(data.slug && { slug: data.slug }),
         description: data.description ?? null,
         descriptionAz: data.descriptionAz ?? null,
