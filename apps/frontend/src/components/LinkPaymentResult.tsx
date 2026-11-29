@@ -61,6 +61,8 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
         {t('linkCheckout.openPayment')}
       </a>
 
+      <p className="-mt-3 text-xs text-gray-500">{t('linkCheckout.pageHint')}</p>
+
       <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm text-amber-900">
         <p className="font-semibold">{t('linkCheckout.keepReceiptTitle')}</p>
         <p className="mt-1">{t('linkCheckout.keepReceiptBody')}</p>

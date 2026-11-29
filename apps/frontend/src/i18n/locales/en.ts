@@ -75,6 +75,7 @@ const en = {
     failed: 'Could not create the payment link. Please try again.',
     summary: 'Tickets: {{count}} · Total: {{amount}} · Name: {{name}}',
     openPayment: 'Go to payment',
+    pageHint: 'If the payment page does not open, please refresh this page.',
     keepReceiptTitle: 'Save your payment receipt!',
     keepReceiptBody: 'The receipt is your ticket and proof of payment. Show it at the entrance.',
     paidCheckbox: 'I confirm that I have paid for the ticket via the link',
