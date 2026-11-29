@@ -29,3 +29,14 @@ export function generateVenueSlug(name: string, dateIso: string): string {
   const base = slugify(name);
   return [base, datePart].filter(Boolean).join('-');
 }
+
+/** Short random id (6 chars, lowercase letters and digits) used in place of a date. */
+export function createShortId(): string {
+  return Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+}
+
+/** Slug for an announced (SOON) event: the name plus a short id instead of a date. */
+export function generateSoonSlug(name: string, shortId: string): string {
+  const base = slugify(name);
+  return [base, shortId].filter(Boolean).join('-');
+}

@@ -3,7 +3,7 @@ import { api, ApiError } from '../services/api';
 import type { Venue, Ticket, TicketStatus, TicketEmailDeliveryStatus, PermissionCode } from '../types';
 import { formatPrice } from '../types';
 import { toast } from '../services/toast';
-import { generateVenueSlug, slugify } from '../utils/slug';
+import { createShortId, generateSoonSlug, generateVenueSlug, slugify } from '../utils/slug';
 import { useAdminAuth } from '../lib/adminAuth';
 import { StatsTab } from './StatsTab';
 import { GridMapEditor } from './GridMapEditor';
@@ -250,6 +250,7 @@ export function ManagePanel() {
   const [newVenueDate, setNewVenueDate] = useState('');
   const [newVenueTime, setNewVenueTime] = useState('');
   const [newVenueSoon, setNewVenueSoon] = useState(false);
+  const [newVenueShortId, setNewVenueShortId] = useState('');
   const [newVenueDescriptions, setNewVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [newVenueAgeRating, setNewVenueAgeRating] = useState('');
   const [newVenuePlace, setNewVenuePlace] = useState<VenuePlace>(() => emptyVenuePlace());
@@ -293,9 +294,10 @@ export function ManagePanel() {
   // Auto-suggest a slug from name+date until the admin edits it by hand
   useEffect(() => {
     if (slugManuallyEdited) return;
-    // A SOON event has no date to put in the slug; the server builds one from the name.
-    setNewVenueSlug(newVenueSoon ? '' : generateVenueSlug(newVenueName, newVenueDate));
-  }, [newVenueName, newVenueDate, newVenueSoon, slugManuallyEdited]);
+    setNewVenueSlug(
+      newVenueSoon ? generateSoonSlug(newVenueName, newVenueShortId) : generateVenueSlug(newVenueName, newVenueDate),
+    );
+  }, [newVenueName, newVenueDate, newVenueSoon, newVenueShortId, slugManuallyEdited]);
 
   // Debounced availability check for the new-venue slug
   useEffect(() => {
@@ -349,6 +351,7 @@ export function ManagePanel() {
       setNewVenueDate('');
       setNewVenueTime('');
       setNewVenueSoon(false);
+      setNewVenueShortId('');
       setNewVenueDescriptions(emptyVenueDescriptions());
       setNewVenueAgeRating('');
       setNewVenuePlace(emptyVenuePlace());
@@ -705,7 +708,10 @@ export function ManagePanel() {
                   type="checkbox"
                   className="h-4 w-4"
                   checked={newVenueSoon}
-                  onChange={e => setNewVenueSoon(e.target.checked)}
+                  onChange={e => {
+                    setNewVenueSoon(e.target.checked);
+                    if (e.target.checked) setNewVenueShortId(createShortId());
+                  }}
                 />
                 SOON: дата и место пока неизвестны
               </label>
@@ -748,8 +754,7 @@ export function ManagePanel() {
                   className="w-full border border-gray-300 rounded-lg px-4 py-2.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
                   value={newVenueSlug}
                   onChange={e => { setSlugManuallyEdited(true); setNewVenueSlug(slugify(e.target.value)); }}
-                  // A SOON event gets its slug from the server, so the field is optional then.
-                  required={!newVenueSoon}
+                  required
                 />
                 {slugStatus === 'checking' && (
                   <p className="text-xs text-gray-400 mt-1">Проверка...</p>
