@@ -63,7 +63,7 @@ export function EventPoster({
 
       <div className="keep-white absolute inset-0 flex flex-col justify-end p-4 sm:p-5 text-white">
         <div className="flex items-end justify-between gap-3">
-          <h1 className="text-2xl sm:text-3xl font-bold leading-tight drop-shadow-sm">
+          <h1 className="text-2xl sm:text-3xl font-bold leading-tight text-brand drop-shadow-sm">
             {name}
           </h1>
           {ageRating && (
