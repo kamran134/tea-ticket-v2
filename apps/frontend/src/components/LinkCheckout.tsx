@@ -143,7 +143,7 @@ export function LinkCheckout({ venue }: Props) {
         type="submit"
         data-testid="register-submit"
         disabled={!canSubmit}
-        className="w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover disabled:opacity-50 transition-colors"
+        className="w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors"
       >
         {submitting ? t('linkCheckout.creating') : t('linkCheckout.pay')}
       </button>

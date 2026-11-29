@@ -64,7 +64,7 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
             // Not awaited: opening the payment page must never wait on our server.
             api.markPaymentLinkOpened(result.id).catch(() => undefined);
           }}
-          className="block w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover transition-colors"
+          className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
         >
           {t('linkCheckout.openPayment')}
         </a>
@@ -102,7 +102,7 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
             onClick={() => void handleConfirm()}
             disabled={!agreed || confirming}
             data-testid="paid-button"
-            className="w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover disabled:opacity-50 transition-colors"
+            className="w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors"
           >
             {confirming ? t('linkCheckout.confirming') : t('linkCheckout.paidButton')}
           </button>
