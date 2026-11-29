@@ -50,7 +50,7 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
       </p>
 
       {!confirmedAt && (
-        <div className="keep-white inline-block rounded-xl bg-white p-4">
+        <div className="keep-white hidden sm:inline-block rounded-xl bg-white p-4">
           <QRCodeSVG value={result.paymentUrl} size={200} />
         </div>
       )}
