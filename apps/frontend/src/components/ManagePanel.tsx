@@ -748,7 +748,8 @@ export function ManagePanel() {
                   className="w-full border border-gray-300 rounded-lg px-4 py-2.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
                   value={newVenueSlug}
                   onChange={e => { setSlugManuallyEdited(true); setNewVenueSlug(slugify(e.target.value)); }}
-                  required
+                  // A SOON event gets its slug from the server, so the field is optional then.
+                  required={!newVenueSoon}
                 />
                 {slugStatus === 'checking' && (
                   <p className="text-xs text-gray-400 mt-1">Проверка...</p>
