@@ -21,11 +21,13 @@ Məlumat bilet tərtib etmək, onu e-poçta göndərmək, sifariş barədə əla
 
 Ödənişi Kapital Bank emal edir: kart məlumatları bankın səhifəsində daxil edilir. Bilet məktublarını Resend xidməti göndərir.
 
+Reklamın nəticələrini qiymətləndirmək üçün reklam olunan tədbirlərin səhifələrində Meta Pixel (Meta Platforms) işləyir. Meta səhifənin ünvanını, əvvəlki səhifənin ünvanını, IP ünvanını, brauzer məlumatını, cookie identifikatorlarını və tədbiri alır. Adınızı, telefonunuzu, e-poçtunuzu və sifariş məlumatınızı Meta-ya ötürmürük.
+
 Məlumatı reklamçılara satmırıq. Administrator sifarişləri görür. Girişdə yalnız buraxılış üçün lazım olan yoxlanılır.
 
 4. Brauzer
 
-Sayt dildə və tərtibat mövzusunu brauzerdə yadda saxlayır. Üçüncü tərəf analitikası və reklam piksellərindən istifadə etmirik.
+Sayt dildə və tərtibat mövzusunu brauzerdə yadda saxlayır. Meta Pixel sayta daxil olmanı reklamla əlaqələndirmək üçün _fbp və _fbc cookie fayllarını saxlayır. Onları brauzer parametrlərində silə və ya bloklaya bilərsiniz.
 
 5. Sizin hüquqlarınız
 

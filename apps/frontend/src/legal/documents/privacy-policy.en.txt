@@ -21,11 +21,13 @@ We use this data to issue the ticket, email it to you, contact you about the ord
 
 Payments are processed by Kapital Bank: card details are entered on the bank's side. Ticket emails are sent by Resend.
 
+To measure advertising, Meta Pixel (Meta Platforms) runs on the pages of advertised events. Meta receives the page address, the previous page address, IP address, browser details, cookie identifiers and the event. We do not send Meta your name, phone, email or order details.
+
 We do not sell data to advertisers. The administrator can see orders. At the entrance, staff only see what is needed to let you in.
 
 4. Browser
 
-The site remembers your language and theme in the browser. We do not use third-party analytics or advertising pixels.
+The site remembers your language and theme in the browser. Meta Pixel stores the _fbp and _fbc cookies to link a visit to an ad. You can delete or block them in your browser settings.
 
 5. Your rights
 

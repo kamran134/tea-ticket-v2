@@ -11,6 +11,7 @@ import { localizedVenueDescription } from '../lib/venueDescription';
 import { SupportContact } from './SupportContact';
 import { InstagramIcon } from './InstagramIcon';
 import { INSTAGRAM } from '../lib/site';
+import { trackTargetEventView } from '../lib/metaPixel';
 import { LinkCheckout } from './LinkCheckout';
 
 interface Props {
@@ -45,6 +46,10 @@ export function RegisterForm({ slug }: Props) {
       .then(setVenue)
       .catch(() => setVenueNotFound(true));
   }, [slug]);
+
+  useEffect(() => {
+    if (venue && !isPastEvent(venue)) trackTargetEventView(venue.slug);
+  }, [venue]);
 
   if (venueNotFound) {
     return (
