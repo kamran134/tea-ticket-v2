@@ -8,6 +8,8 @@ on:
 env:
   REGISTRY: ghcr.io
   IMAGE_TAG: bmb
+  # Meta Pixel of tickets.birmanat.band. Public: it is visible in every visitor's browser.
+  META_PIXEL_ID: "762788216464998"
 
 # One deploy at a time; a newer push waits instead of cancelling a running deploy.
 concurrency:
@@ -76,6 +78,8 @@ jobs:
       - uses: docker/build-push-action@v5
         with:
           context: ./apps/frontend
+          build-args: |
+            VITE_META_PIXEL_ID=${{ env.META_PIXEL_ID }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

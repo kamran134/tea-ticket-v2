@@ -14,6 +14,7 @@ import type {
   TicketEvent,
 } from '../types';
 import { formatPrice } from '../types';
+import { trackPurchase } from '../lib/metaPixel';
 import { BackLink } from './BackLink';
 import { PublicLayout } from './PublicLayout';
 import { SupportContact } from './SupportContact';
@@ -158,6 +159,14 @@ export function TicketView() {
           setPaymentMessage(null);
           const fresh = await reloadTicket(id);
           applyTicketData(fresh);
+          // ticketsConfirmed alone may be a manual confirmation by an admin, not a payment.
+          if (status.status === 'SUCCEEDED' && fresh.event) {
+            trackPurchase(paymentId, {
+              slug: fresh.event.slug,
+              value: Number(status.amount),
+              quantity: fresh.members?.length || 1,
+            });
+          }
           toast.success(t('ticket.paymentSuccess'));
           window.history.replaceState(null, '', `/ticket?id=${id}`);
           return;

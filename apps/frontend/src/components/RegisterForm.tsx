@@ -16,6 +16,7 @@ import {
   toggleSeatInCart,
   type CartLine,
 } from '../lib/cart';
+import { trackInitiateCheckout, trackViewContent } from '../lib/metaPixel';
 import { SeatPicker } from './SeatPicker';
 import { TablePicker } from './TablePicker';
 import { VenueGridMap } from './VenueGridMap';
@@ -87,6 +88,10 @@ export function RegisterForm({ slug }: Props) {
       .then(setVenue)
       .catch(() => setVenueNotFound(true));
   }, [slug]);
+
+  useEffect(() => {
+    if (venue && !isPastEvent(venue)) trackViewContent({ slug: venue.slug });
+  }, [venue]);
 
   useEffect(() => {
     if (!venue) return;
@@ -288,6 +293,7 @@ export function RegisterForm({ slug }: Props) {
         ...(guestNames.length > 0 && { guestNames }),
         ...(quote && appliedCode ? { promoCode: quote.code } : {}),
       });
+      trackInitiateCheckout({ slug: venue.slug, value: result.totalPrice, quantity: cartCount });
       window.location.href = `/ticket?id=${result.id}&new=1`;
     } catch (err: unknown) {
       setError(translateApiError(err, 'register.registerError'));
