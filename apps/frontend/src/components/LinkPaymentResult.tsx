@@ -56,7 +56,7 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
             <input
               type="radio"
               name="payment-method"
-              className="h-4 w-4 shrink-0 accent-brand"
+              className="h-4 w-4 shrink-0 accent-green-600"
               checked={method === id}
               onChange={() => setMethod(id)}
               data-testid={`method-${id}`}
