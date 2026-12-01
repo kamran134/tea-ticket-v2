@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
-import { registerRateLimit } from '../middleware/register-rate-limit';
+import { createPaymentRequestRateLimit } from '../middleware/payment-request-rate-limit';
 import { AppError, ErrorCodes, fail, failApp, failZod } from '../errors';
 import { loadOwnedVenue } from '../services/venue-access';
 
@@ -54,8 +54,10 @@ async function stampFirstTime(
  */
 export function paymentRequestsRouter(prisma: PrismaClient): Router {
   const router = Router();
+  // One budget for all the buyer's calls below.
+  const rateLimit = createPaymentRequestRateLimit();
 
-  router.post('/', registerRateLimit, async (req, res) => {
+  router.post('/', rateLimit, async (req, res) => {
     const parsed = createRequestSchema.safeParse(req.body);
     if (!parsed.success) return failZod(res, parsed.error);
     const { venueId, quantity } = parsed.data;
@@ -108,12 +110,12 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
    * The buyer ticks "I paid" on the payment screen. This only records a claim for the admin
    * to check against the receipt; it does not mark anything as paid.
    */
-  router.post('/:id/buyer-confirm', registerRateLimit, (req, res) =>
+  router.post('/:id/buyer-confirm', rateLimit, (req, res) =>
     stampFirstTime(prisma, 'buyerConfirmedAt', req.params.id, res),
   );
 
   /** The buyer opened the payment link. Records who reached the payment page. */
-  router.post('/:id/link-open', registerRateLimit, (req, res) =>
+  router.post('/:id/link-open', rateLimit, (req, res) =>
     stampFirstTime(prisma, 'linkOpenedAt', req.params.id, res),
   );
 
