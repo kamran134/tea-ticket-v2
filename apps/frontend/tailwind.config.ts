@@ -17,15 +17,6 @@ export default {
           deep: '#a17c2a',
         },
       },
-      keyframes: {
-        'attention-glow': {
-          '0%, 100%': { boxShadow: '0 0 0 0 rgb(212 175 55 / 0)' },
-          '50%': { boxShadow: '0 0 10px 4px rgb(212 175 55 / 0.8)' },
-        },
-      },
-      animation: {
-        'attention-glow': 'attention-glow 1.6s ease-in-out infinite',
-      },
     },
   },
   plugins: [],

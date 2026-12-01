@@ -87,13 +87,6 @@ const en = {
     supportOrEmail: 'or by email at',
     keepReceiptTitle: 'Save your payment receipt!',
     keepReceiptBody: 'The receipt is your ticket and proof of payment. Show it at the entrance.',
-    paidCheckbox: 'I confirm that I have paid for the ticket via the link',
-    paidCheckboxTransfer: 'I confirm that I have paid for the ticket by card transfer',
-    paidButton: "I'm going to the concert!",
-    paidConfirmHint: 'Please confirm your payment first: tick the box',
-    confirming: 'Sending...',
-    confirmedThanks: 'Thank you, we are waiting for you!',
-    confirmFailed: 'Could not send. Please try again.',
     another: 'Choose a different quantity',
   },
   register: {

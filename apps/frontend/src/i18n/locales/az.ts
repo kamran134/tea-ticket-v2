@@ -87,13 +87,6 @@ const az = {
     supportOrEmail: 'və ya e-poçtla:',
     keepReceiptTitle: 'Ödəniş çekini saxlayın!',
     keepReceiptBody: 'Çek həm biletiniz, həm də ödənişin təsdiqidir. Girişdə göstərin.',
-    paidCheckbox: 'Təsdiq edirəm ki, bileti linklə ödəmişəm',
-    paidCheckboxTransfer: 'Təsdiq edirəm ki, bileti karta köçürmə ilə ödəmişəm',
-    paidButton: 'Konsertə gedirəm!',
-    paidConfirmHint: 'Əvvəlcə ödənişi təsdiq edin — qutunu işarələyin',
-    confirming: 'Göndərilir...',
-    confirmedThanks: 'Təşəkkür edirik, sizi gözləyirik!',
-    confirmFailed: 'Göndərmək mümkün olmadı. Yenidən cəhd edin.',
     another: 'Başqa say seçmək',
   },
   register: {

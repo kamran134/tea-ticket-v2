@@ -41,6 +41,8 @@ export function PaymentRequestsTab({ venues }: Props) {
   const currency = venue?.currency ?? '₼';
   // Contacts are no longer collected; the columns appear only for events with older requests.
   const hasContacts = rows.some(r => r.name || r.phone);
+  // Buyers no longer confirm the payment on the site; the column appears only for older claims.
+  const hasClaims = rows.some(r => r.buyerConfirmedAt);
   const totals = useMemo(() => rows.reduce(
     (acc, r) => ({
       tickets: acc.tickets + r.quantity,
@@ -87,7 +89,7 @@ export function PaymentRequestsTab({ venues }: Props) {
               <th className="py-2 pr-4 font-medium">Билетов</th>
               <th className="py-2 pr-4 font-medium">Сумма</th>
               <th className="py-2 pr-4 font-medium">Открыл оплату</th>
-              <th className="py-2 pr-4 font-medium">Нажал «Я иду на концерт!»</th>
+              {hasClaims && <th className="py-2 pr-4 font-medium">Подтвердил оплату</th>}
             </tr>
           </thead>
           <tbody>
@@ -103,16 +105,18 @@ export function PaymentRequestsTab({ venues }: Props) {
                     ? <span>{new Date(r.linkOpenedAt).toLocaleString('ru-RU')}</span>
                     : <span className="text-gray-400">—</span>}
                 </td>
-                <td className="py-2 pr-4 whitespace-nowrap">
-                  {r.buyerConfirmedAt
-                    ? <span className="text-green-700">{new Date(r.buyerConfirmedAt).toLocaleString('ru-RU')}</span>
-                    : <span className="text-gray-400">—</span>}
-                </td>
+                {hasClaims && (
+                  <td className="py-2 pr-4 whitespace-nowrap">
+                    {r.buyerConfirmedAt
+                      ? <span className="text-green-700">{new Date(r.buyerConfirmedAt).toLocaleString('ru-RU')}</span>
+                      : <span className="text-gray-400">—</span>}
+                  </td>
+                )}
               </tr>
             ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={hasContacts ? 7 : 5} className="py-6 text-center text-gray-400">Заявок пока нет</td>
+                <td colSpan={4 + (hasContacts ? 2 : 0) + (hasClaims ? 1 : 0)} className="py-6 text-center text-gray-400">Заявок пока нет</td>
               </tr>
             )}
           </tbody>
