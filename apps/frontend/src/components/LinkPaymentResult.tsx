@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../services/api';
@@ -6,6 +6,9 @@ import { translateApiError } from '../i18n/apiErrors';
 import type { PaymentRequestResult } from '../types';
 import { formatPrice } from '../i18n/format';
 import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../lib/site';
+
+/** How long the hint stays after a tap, where there is no cursor to leave the button. */
+const TAP_HINT_MS = 3000;
 
 interface Props {
   result: PaymentRequestResult;
@@ -21,16 +24,32 @@ interface Props {
 export function LinkPaymentResult({ result, buyerName, currency, onReset }: Props) {
   const { t } = useTranslation();
   const [agreed, setAgreed] = useState(false);
-  // Raised when the buyer reaches for the locked button; cleared by ticking the checkbox.
+  // Shown only while the cursor is over the locked button (or briefly after a tap).
   const [hintVisible, setHintVisible] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
 
+  const hoveringRef = useRef(false);
+  const hintTimerRef = useRef<number>();
+
+  useEffect(() => () => window.clearTimeout(hintTimerRef.current), []);
+
+  const showHint = () => {
+    window.clearTimeout(hintTimerRef.current);
+    setHintVisible(true);
+  };
+
+  const hideHint = () => {
+    window.clearTimeout(hintTimerRef.current);
+    setHintVisible(false);
+  };
+
   const handleConfirm = async () => {
     if (confirming || confirmedAt) return;
     if (!agreed) {
-      setHintVisible(true);
+      showHint();
+      if (!hoveringRef.current) hintTimerRef.current = window.setTimeout(hideHint, TAP_HINT_MS);
       return;
     }
     setConfirming(true);
@@ -106,7 +125,7 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
               checked={agreed}
               onChange={e => {
                 setAgreed(e.target.checked);
-                setHintVisible(false);
+                hideHint();
               }}
               data-testid="paid-checkbox"
             />
@@ -116,10 +135,20 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
           {error && <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>}
 
           {/* aria-disabled instead of disabled: a disabled button gets no clicks, so it could not explain itself. */}
-          <div className="relative" onMouseEnter={() => { if (!agreed) setHintVisible(true); }}>
+          <div>
             <button
               type="button"
               onClick={() => void handleConfirm()}
+              onPointerEnter={e => {
+                if (e.pointerType !== 'mouse') return;
+                hoveringRef.current = true;
+                if (!agreed) showHint();
+              }}
+              onPointerLeave={e => {
+                if (e.pointerType !== 'mouse') return;
+                hoveringRef.current = false;
+                hideHint();
+              }}
               disabled={confirming}
               aria-disabled={!agreed}
               aria-describedby={hintVisible ? 'paid-confirm-hint' : undefined}
@@ -134,7 +163,7 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
               <div
                 id="paid-confirm-hint"
                 role="alert"
-                className="absolute inset-x-0 top-full z-10 mt-2 rounded-lg border border-brand bg-neutral-900 px-3 py-2 text-center text-sm text-neutral-50 shadow-lg"
+                className="mt-2 rounded-lg border border-brand bg-neutral-900 px-3 py-2 text-center text-sm text-neutral-50 shadow-lg"
               >
                 {t('linkCheckout.paidConfirmHint')}
               </div>
