@@ -12,6 +12,16 @@ import { TRANSFER_CARD_NUMBER, WHATSAPP_DISPLAY, WHATSAPP_URL } from '../lib/sit
 /** How long the hint stays after a tap, where there is no cursor to leave the button. */
 const TAP_HINT_MS = 3000;
 
+type PaymentMethod = 'bank' | 'transfer';
+
+const PAYMENT_METHODS: { id: PaymentMethod; labelKey: string }[] = [
+  { id: 'bank', labelKey: 'linkCheckout.methodBank' },
+  { id: 'transfer', labelKey: 'linkCheckout.methodTransfer' },
+];
+
+/** "4172115345810501" -> "4172 1153 4581 0501" */
+const CARD_NUMBER_DISPLAY = TRANSFER_CARD_NUMBER.replace(/(\d{4})(?=\d)/g, '$1 ');
+
 interface Props {
   result: PaymentRequestResult;
   currency: string;
@@ -24,6 +34,8 @@ interface Props {
  */
 export function LinkPaymentResult({ result, currency, onReset }: Props) {
   const { t } = useTranslation();
+  const [method, setMethod] = useState<PaymentMethod>('bank');
+  const [cardShown, setCardShown] = useState(false);
   const [agreed, setAgreed] = useState(false);
   // Shown only while the cursor is over the locked button (or briefly after a tap).
   const [hintVisible, setHintVisible] = useState(false);
@@ -46,7 +58,14 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
     setHintVisible(false);
   };
 
+  const handleMethodChange = (next: PaymentMethod) => {
+    setMethod(next);
+    // The confirmation names the payment method, so it must be given again for the new one.
+    setAgreed(false);
+  };
+
   const handleCopyCard = async () => {
+    setCardShown(true);
     if (await copyText(TRANSFER_CARD_NUMBER)) toast.success(t('linkCheckout.cardCopied'));
     else toast.error(t('linkCheckout.cardCopyFailed', { number: TRANSFER_CARD_NUMBER }));
   };
@@ -80,36 +99,69 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
       </p>
 
       {!confirmedAt && (
-        <div className="keep-white hidden sm:inline-block rounded-xl bg-white p-4">
-          <QRCodeSVG value={result.paymentUrl} size={200} />
-        </div>
-      )}
-
-      {!confirmedAt && (
         <>
-        <a
-          href={result.paymentUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={() => {
-            // Not awaited: opening the payment page must never wait on our server.
-            api.markPaymentLinkOpened(result.id).catch(() => undefined);
-          }}
-          className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
-        >
-          {t('linkCheckout.openPayment')}
-        </a>
+          <fieldset className="space-y-2 text-left">
+            <legend className="mb-2 text-sm font-medium text-gray-700">{t('linkCheckout.method')}</legend>
+            {PAYMENT_METHODS.map(({ id, labelKey }) => (
+              <label
+                key={id}
+                className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm text-gray-700 transition-colors ${
+                  method === id ? 'border-brand' : 'border-gray-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="payment-method"
+                  className="h-4 w-4 shrink-0 accent-brand"
+                  checked={method === id}
+                  onChange={() => handleMethodChange(id)}
+                  data-testid={`method-${id}`}
+                />
+                <span>{t(labelKey)}</span>
+              </label>
+            ))}
+          </fieldset>
 
-        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">
-          <p>{t('linkCheckout.pageHint')}</p>
-          <button
-            type="button"
-            onClick={() => void handleCopyCard()}
-            className="mt-1 text-left underline underline-offset-2 hover:no-underline"
-          >
-            {t('linkCheckout.copyCard', { last4: TRANSFER_CARD_NUMBER.slice(-4) })}
-          </button>
-        </div>
+          {method === 'bank' ? (
+            <>
+              <div className="keep-white hidden sm:inline-block rounded-xl bg-white p-4">
+                <QRCodeSVG value={result.paymentUrl} size={200} />
+              </div>
+              <a
+                href={result.paymentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  // Not awaited: opening the payment page must never wait on our server.
+                  api.markPaymentLinkOpened(result.id).catch(() => undefined);
+                }}
+                className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
+              >
+                {t('linkCheckout.openPayment')}
+              </a>
+              <p className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">
+                {t('linkCheckout.pageHint')}
+              </p>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleCopyCard()}
+                data-testid="copy-card"
+                className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
+              >
+                {t('linkCheckout.copyCard')}
+              </button>
+              {cardShown && (
+                <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-900">
+                  <p className="text-sm">{t('linkCheckout.cardNumber')}</p>
+                  <p className="mt-1 select-all whitespace-nowrap text-xl font-semibold">{CARD_NUMBER_DISPLAY}</p>
+                </div>
+              )}
+            </>
+          )}
+
         <p className="-mt-2 text-sm text-gray-500">
           {t('linkCheckout.whatsappHint')}{' '}
           <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="font-semibold text-green-400 hover:underline whitespace-nowrap">
@@ -143,7 +195,7 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
               }}
               data-testid="paid-checkbox"
             />
-            <span>{t('linkCheckout.paidCheckbox')}</span>
+            <span>{t(method === 'bank' ? 'linkCheckout.paidCheckbox' : 'linkCheckout.paidCheckboxTransfer')}</span>
           </label>
 
           {error && <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>}
