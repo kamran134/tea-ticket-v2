@@ -12,6 +12,7 @@ import { SupportContact } from './SupportContact';
 import { InstagramIcon } from './InstagramIcon';
 import { INSTAGRAM } from '../lib/site';
 import { trackTargetEventView } from '../lib/metaPixel';
+import { CheckoutSupport } from './CheckoutSupport';
 import { LinkCheckout } from './LinkCheckout';
 
 interface Props {
@@ -145,8 +146,8 @@ export function RegisterForm({ slug }: Props) {
           {poster}
 
           <div className="bg-white rounded-2xl shadow-lg p-6">
-            <SupportContact className="mb-4" />
             <LinkCheckout venue={venue} />
+            <CheckoutSupport className="mt-6" />
           </div>
         </div>
       </div>

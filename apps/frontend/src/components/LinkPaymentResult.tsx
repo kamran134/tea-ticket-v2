@@ -6,7 +6,7 @@ import { translateApiError } from '../i18n/apiErrors';
 import type { PaymentRequestResult } from '../types';
 import { formatPrice } from '../i18n/format';
 import { copyText } from '../lib/clipboard';
-import { TRANSFER_CARD_NUMBER, WHATSAPP_DISPLAY, WHATSAPP_URL } from '../lib/site';
+import { TRANSFER_CARD_NUMBER } from '../lib/site';
 
 /** How long the hint stays after a tap, where there is no cursor to leave the button. */
 const TAP_HINT_MS = 3000;
@@ -85,6 +85,11 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
 
   return (
     <div className="space-y-5 text-center">
+      <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm text-amber-900">
+        <p className="font-semibold">{t('linkCheckout.keepReceiptTitle')}</p>
+        <p className="mt-1">{t('linkCheckout.keepReceiptBody')}</p>
+      </div>
+
       <p className="text-sm text-gray-600">
         {t('linkCheckout.summary', {
           count: result.quantity,
@@ -144,20 +149,8 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
               {t('linkCheckout.copyCard')}
             </button>
           )}
-
-        <p className="-mt-2 text-sm text-gray-500">
-          {t('linkCheckout.whatsappHint')}{' '}
-          <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="font-semibold text-green-400 hover:underline whitespace-nowrap">
-            {WHATSAPP_DISPLAY}
-          </a>
-        </p>
         </>
       )}
-
-      <div role="alert" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm text-amber-900">
-        <p className="font-semibold">{t('linkCheckout.keepReceiptTitle')}</p>
-        <p className="mt-1">{t('linkCheckout.keepReceiptBody')}</p>
-      </div>
 
       {confirmedAt ? (
         <p role="status" className="rounded-xl bg-green-50 p-4 text-sm text-green-800">
