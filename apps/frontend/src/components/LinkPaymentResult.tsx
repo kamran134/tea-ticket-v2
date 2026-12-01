@@ -7,7 +7,22 @@ import { formatPrice } from '../i18n/format';
 import { copyText } from '../lib/clipboard';
 import { TRANSFER_CARD_NUMBER } from '../lib/site';
 
+/** How long the refresh hint is shown before the payment page opens. */
 const PAGE_HINT_MS = 3000;
+
+/**
+ * Opens the payment page in a new tab. Browsers may refuse a tab that opens some time after
+ * the click (Safari, in-app browsers), so the fallback is this tab.
+ */
+function openPaymentPage(url: string) {
+  const tab = window.open('about:blank', '_blank');
+  if (!tab) {
+    window.location.assign(url);
+    return;
+  }
+  tab.opener = null;
+  tab.location.href = url;
+}
 
 type PaymentMethod = 'bank' | 'transfer';
 
@@ -29,27 +44,29 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<PaymentMethod>('bank');
 
-  // Number of clicks on the payment link, so that a repeat click restarts the countdown.
-  const [openCount, setOpenCount] = useState(0);
-  const [pageHintVisible, setPageHintVisible] = useState(false);
+  const [opening, setOpening] = useState(false);
 
-  // The payment page opens in a new tab, so the hint only counts down while this tab is visible:
-  // otherwise it would be gone before the buyer comes back.
+  // The hint is shown first; the payment page opens when it goes away.
   useEffect(() => {
-    if (openCount === 0) return;
-    let timer: number | undefined;
-    const syncTimer = () => {
-      window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(() => setPageHintVisible(false), PAGE_HINT_MS);
-    };
-    setPageHintVisible(true);
-    syncTimer();
-    document.addEventListener('visibilitychange', syncTimer);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', syncTimer);
-    };
-  }, [openCount]);
+    if (!opening) return;
+    const timer = window.setTimeout(() => {
+      setOpening(false);
+      openPaymentPage(result.paymentUrl);
+    }, PAGE_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [opening, result.paymentUrl]);
+
+  const handlePay = () => {
+    setOpening(true);
+    // Not awaited: opening the payment page must never wait on our server. Sent on click, as
+    // leaving this tab could cancel the request.
+    api.markPaymentLinkOpened(result.id).catch(() => undefined);
+  };
+
+  const handleMethodChange = (next: PaymentMethod) => {
+    setMethod(next);
+    setOpening(false);
+  };
 
   const handleCopyCard = async () => {
     if (await copyText(TRANSFER_CARD_NUMBER)) toast.success(t('linkCheckout.cardCopied'));
@@ -82,7 +99,7 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
               name="payment-method"
               className="h-4 w-4 shrink-0 accent-green-600"
               checked={method === id}
-              onChange={() => setMethod(id)}
+              onChange={() => handleMethodChange(id)}
               data-testid={`method-${id}`}
             />
             <span>{t(labelKey)}</span>
@@ -92,20 +109,16 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
 
       {method === 'bank' ? (
         <>
-          <a
-            href={result.paymentUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => {
-              // Not awaited: opening the payment page must never wait on our server.
-              api.markPaymentLinkOpened(result.id).catch(() => undefined);
-              setOpenCount(count => count + 1);
-            }}
-            className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
+          <button
+            type="button"
+            onClick={handlePay}
+            disabled={opening}
+            data-testid="open-payment"
+            className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors"
           >
             {t('linkCheckout.openPayment')}
-          </a>
-          {pageHintVisible && (
+          </button>
+          {opening && (
             <p role="status" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">
               {t('linkCheckout.pageHint')}
             </p>
