@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
+import { toast } from '../services/toast';
 import { api } from '../services/api';
 import { translateApiError } from '../i18n/apiErrors';
 import type { PaymentRequestResult } from '../types';
 import { formatPrice } from '../i18n/format';
-import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../lib/site';
+import { copyText } from '../lib/clipboard';
+import { TRANSFER_CARD_NUMBER, WHATSAPP_DISPLAY, WHATSAPP_URL } from '../lib/site';
 
 /** How long the hint stays after a tap, where there is no cursor to leave the button. */
 const TAP_HINT_MS = 3000;
@@ -43,6 +45,11 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
   const hideHint = () => {
     window.clearTimeout(hintTimerRef.current);
     setHintVisible(false);
+  };
+
+  const handleCopyCard = async () => {
+    if (await copyText(TRANSFER_CARD_NUMBER)) toast.success(t('linkCheckout.cardCopied'));
+    else toast.error(t('linkCheckout.cardCopyFailed', { number: TRANSFER_CARD_NUMBER }));
   };
 
   const handleConfirm = async () => {
@@ -95,7 +102,16 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
           {t('linkCheckout.openPayment')}
         </a>
 
-        <p className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">{t('linkCheckout.pageHint')}</p>
+        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">
+          <p>{t('linkCheckout.pageHint')}</p>
+          <button
+            type="button"
+            onClick={() => void handleCopyCard()}
+            className="mt-1 text-left underline underline-offset-2 hover:no-underline"
+          >
+            {t('linkCheckout.copyCard', { last4: TRANSFER_CARD_NUMBER.slice(-4) })}
+          </button>
+        </div>
         <p className="-mt-2 text-sm text-gray-500">
           {t('linkCheckout.whatsappHint')}{' '}
           <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="font-semibold text-green-400 hover:underline whitespace-nowrap">

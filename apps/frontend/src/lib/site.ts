@@ -6,4 +6,6 @@ export const PHONE_HREF = 'tel:+994104759537';
 export const EMAIL = 'support@birmanat.band';
 export const INSTAGRAM = 'https://www.instagram.com/bir_manat_band/';
 export const TIKTOK = 'https://www.tiktok.com/@bir.manat.band';
+// Card that receives direct transfers when a buyer cannot use the payment link.
+export const TRANSFER_CARD_NUMBER = '4172115345810501';
 export const SITE_URL = 'https://birmanat.band/';
