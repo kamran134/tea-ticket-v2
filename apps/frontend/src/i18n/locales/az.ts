@@ -75,7 +75,7 @@ const az = {
     creating: 'Link hazırlanır...',
     failed: 'Ödəniş linkini yaratmaq mümkün olmadı. Yenidən cəhd edin.',
     summary: 'Biletlər: {{count}} · Məbləğ: {{amount}}',
-    method: 'Ödəniş üsulu',
+    method: 'Ödəniş üsulu:',
     methodBank: 'Bankın saytında kartla ödəniş',
     methodTransfer: 'Karta köçürmə ilə ödəniş',
     openPayment: 'Birbank saytında ödə',

@@ -75,7 +75,7 @@ const en = {
     creating: 'Preparing link...',
     failed: 'Could not create the payment link. Please try again.',
     summary: 'Tickets: {{count}} · Total: {{amount}}',
-    method: 'Payment method',
+    method: 'Payment method:',
     methodBank: "Card payment on the bank's website",
     methodTransfer: 'Transfer to a card',
     openPayment: 'Pay on the Birbank website',
