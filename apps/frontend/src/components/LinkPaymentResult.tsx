@@ -80,12 +80,17 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
         <p className="mt-1">{t('linkCheckout.keepReceiptBody')}</p>
       </div>
 
-      <p className="text-base uppercase text-gray-600">
-        {t('linkCheckout.summary', {
-          count: result.quantity,
-          amount: formatPrice(Number(result.amount), currency),
-        })}
-      </p>
+      <div className="space-y-1">
+        <p className="text-base uppercase text-gray-600">
+          {t('linkCheckout.summary', {
+            count: result.quantity,
+            amount: formatPrice(Number(result.amount), currency),
+          })}
+        </p>
+        <button type="button" onClick={onReset} className="text-sm text-brand hover:underline">
+          {t('linkCheckout.another')}
+        </button>
+      </div>
 
       <fieldset className="space-y-2 text-left">
         <legend className="mb-2 text-sm font-medium text-gray-700">{t('linkCheckout.method')}</legend>
@@ -140,10 +145,6 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
           {t('linkCheckout.copyCard')}
         </button>
       )}
-
-      <button type="button" onClick={onReset} className="text-sm text-brand hover:underline">
-        {t('linkCheckout.another')}
-      </button>
     </div>
   );
 }
