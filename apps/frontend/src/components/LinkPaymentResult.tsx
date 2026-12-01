@@ -95,7 +95,7 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
           {t('linkCheckout.openPayment')}
         </a>
 
-        <p className="-mt-3 text-xs text-gray-500">{t('linkCheckout.pageHint')}</p>
+        <p className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">{t('linkCheckout.pageHint')}</p>
         <p className="-mt-2 text-sm text-gray-500">
           {t('linkCheckout.whatsappHint')}{' '}
           <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="font-semibold text-green-400 hover:underline whitespace-nowrap">
