@@ -85,7 +85,7 @@ export function PaymentRequestsTab({ venues }: Props) {
               <th className="py-2 pr-4 font-medium">Билетов</th>
               <th className="py-2 pr-4 font-medium">Сумма</th>
               <th className="py-2 pr-4 font-medium">Открыл оплату</th>
-              <th className="py-2 pr-4 font-medium">Нажал «Оплачено»</th>
+              <th className="py-2 pr-4 font-medium">Нажал «Я иду на концерт!»</th>
             </tr>
           </thead>
           <tbody>

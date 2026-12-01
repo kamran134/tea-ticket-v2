@@ -21,12 +21,18 @@ interface Props {
 export function LinkPaymentResult({ result, buyerName, currency, onReset }: Props) {
   const { t } = useTranslation();
   const [agreed, setAgreed] = useState(false);
+  // Raised when the buyer reaches for the locked button; cleared by ticking the checkbox.
+  const [hintVisible, setHintVisible] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmedAt, setConfirmedAt] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const handleConfirm = async () => {
-    if (!agreed || confirming || confirmedAt) return;
+    if (confirming || confirmedAt) return;
+    if (!agreed) {
+      setHintVisible(true);
+      return;
+    }
     setConfirming(true);
     setError('');
     try {
@@ -94,9 +100,14 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
           <label className="flex items-start gap-3 text-sm text-gray-700">
             <input
               type="checkbox"
-              className="mt-1 h-4 w-4"
+              className={`mt-1 h-4 w-4 shrink-0 rounded accent-brand ${
+                hintVisible ? 'ring-2 ring-brand motion-safe:animate-attention-glow' : ''
+              }`}
               checked={agreed}
-              onChange={e => setAgreed(e.target.checked)}
+              onChange={e => {
+                setAgreed(e.target.checked);
+                setHintVisible(false);
+              }}
               data-testid="paid-checkbox"
             />
             <span>{t('linkCheckout.paidCheckbox')}</span>
@@ -104,15 +115,31 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
 
           {error && <div className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>}
 
-          <button
-            type="button"
-            onClick={() => void handleConfirm()}
-            disabled={!agreed || confirming}
-            data-testid="paid-button"
-            className="w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors"
-          >
-            {confirming ? t('linkCheckout.confirming') : t('linkCheckout.paidButton')}
-          </button>
+          {/* aria-disabled instead of disabled: a disabled button gets no clicks, so it could not explain itself. */}
+          <div className="relative" onMouseEnter={() => { if (!agreed) setHintVisible(true); }}>
+            <button
+              type="button"
+              onClick={() => void handleConfirm()}
+              disabled={confirming}
+              aria-disabled={!agreed}
+              aria-describedby={hintVisible ? 'paid-confirm-hint' : undefined}
+              data-testid="paid-button"
+              className={`w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold transition-colors disabled:opacity-50 ${
+                agreed ? 'hover:bg-brand-hover' : 'opacity-50 cursor-not-allowed'
+              }`}
+            >
+              {confirming ? t('linkCheckout.confirming') : t('linkCheckout.paidButton')}
+            </button>
+            {hintVisible && (
+              <div
+                id="paid-confirm-hint"
+                role="alert"
+                className="absolute inset-x-0 top-full z-10 mt-2 rounded-lg border border-brand bg-neutral-900 px-3 py-2 text-center text-sm text-neutral-50 shadow-lg"
+              >
+                {t('linkCheckout.paidConfirmHint')}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
