@@ -101,7 +101,7 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
             <input
               type="checkbox"
               className={`mt-1 h-4 w-4 shrink-0 rounded accent-brand ${
-                hintVisible ? 'ring-2 ring-brand motion-safe:animate-attention-glow' : ''
+                hintVisible ? 'motion-safe:animate-attention-glow motion-reduce:ring-2 motion-reduce:ring-red-500' : ''
               }`}
               checked={agreed}
               onChange={e => {
