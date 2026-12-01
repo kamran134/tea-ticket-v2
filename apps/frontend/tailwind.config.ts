@@ -17,6 +17,16 @@ export default {
           deep: '#a17c2a',
         },
       },
+      keyframes: {
+        'copy-flash': {
+          '0%': { opacity: '0' },
+          '30%': { opacity: '1' },
+          '100%': { opacity: '0' },
+        },
+      },
+      animation: {
+        'copy-flash': 'copy-flash 900ms ease-in-out forwards',
+      },
     },
   },
   plugins: [],

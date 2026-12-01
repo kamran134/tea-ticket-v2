@@ -154,9 +154,17 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
           type="button"
           onClick={() => void handleCopyCard()}
           data-testid="copy-card"
-          className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
+          className="relative block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
         >
-          <span aria-live="polite">{t(copyCount > 0 ? 'linkCheckout.cardCopied' : 'linkCheckout.copyCard')}</span>
+          {copyCount > 0 && (
+            // Keyed by the count so that a repeat copy replays the flash.
+            <span
+              key={copyCount}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-xl bg-white/40 opacity-0 shadow-[0_0_24px_6px_rgb(74_222_128_/_0.8)] motion-safe:animate-copy-flash"
+            />
+          )}
+          <span className="relative" aria-live="polite">{t(copyCount > 0 ? 'linkCheckout.cardCopied' : 'linkCheckout.copyCard')}</span>
         </button>
       )}
     </div>
