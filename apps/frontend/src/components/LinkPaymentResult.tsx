@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { QRCodeSVG } from 'qrcode.react';
 import { toast } from '../services/toast';
 import { api } from '../services/api';
 import { translateApiError } from '../i18n/apiErrors';
@@ -19,9 +18,6 @@ const PAYMENT_METHODS: { id: PaymentMethod; labelKey: string }[] = [
   { id: 'transfer', labelKey: 'linkCheckout.methodTransfer' },
 ];
 
-/** "4172115345810501" -> "4172 1153 4581 0501" */
-const CARD_NUMBER_DISPLAY = TRANSFER_CARD_NUMBER.replace(/(\d{4})(?=\d)/g, '$1 ');
-
 interface Props {
   result: PaymentRequestResult;
   currency: string;
@@ -29,13 +25,12 @@ interface Props {
 }
 
 /**
- * Shown after a payment request is created: the QR and link to pay, the receipt reminder,
+ * Shown after a payment request is created: the payment method choice, the receipt reminder,
  * and the buyer's "I paid" claim. The claim only tells the admin to look for the receipt.
  */
 export function LinkPaymentResult({ result, currency, onReset }: Props) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<PaymentMethod>('bank');
-  const [cardShown, setCardShown] = useState(false);
   const [agreed, setAgreed] = useState(false);
   // Shown only while the cursor is over the locked button (or briefly after a tap).
   const [hintVisible, setHintVisible] = useState(false);
@@ -65,9 +60,8 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
   };
 
   const handleCopyCard = async () => {
-    setCardShown(true);
     if (await copyText(TRANSFER_CARD_NUMBER)) toast.success(t('linkCheckout.cardCopied'));
-    else toast.error(t('linkCheckout.cardCopyFailed', { number: TRANSFER_CARD_NUMBER }));
+    else toast.error(t('linkCheckout.cardCopyFailed'));
   };
 
   const handleConfirm = async () => {
@@ -124,9 +118,6 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
 
           {method === 'bank' ? (
             <>
-              <div className="keep-white hidden sm:inline-block rounded-xl bg-white p-4">
-                <QRCodeSVG value={result.paymentUrl} size={200} />
-              </div>
               <a
                 href={result.paymentUrl}
                 target="_blank"
@@ -144,22 +135,14 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
               </p>
             </>
           ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => void handleCopyCard()}
-                data-testid="copy-card"
-                className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
-              >
-                {t('linkCheckout.copyCard')}
-              </button>
-              {cardShown && (
-                <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-900">
-                  <p className="text-sm">{t('linkCheckout.cardNumber')}</p>
-                  <p className="mt-1 select-all whitespace-nowrap text-xl font-semibold">{CARD_NUMBER_DISPLAY}</p>
-                </div>
-              )}
-            </>
+            <button
+              type="button"
+              onClick={() => void handleCopyCard()}
+              data-testid="copy-card"
+              className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
+            >
+              {t('linkCheckout.copyCard')}
+            </button>
           )}
 
         <p className="-mt-2 text-sm text-gray-500">
