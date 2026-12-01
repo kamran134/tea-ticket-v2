@@ -10,6 +10,9 @@ import { TRANSFER_CARD_NUMBER } from '../lib/site';
 /** How long the refresh hint is shown before the payment page opens. */
 const PAGE_HINT_MS = 3000;
 
+/** How long the copy button reports success before its usual label returns. */
+const COPIED_LABEL_MS = 3000;
+
 /**
  * Opens the payment page in a new tab. Browsers may refuse a tab that opens some time after
  * the click (Safari, in-app browsers), so the fallback is this tab.
@@ -46,6 +49,16 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
 
   const [opening, setOpening] = useState(false);
 
+  // Number of successful copies shown on the button; 0 means the usual label. A repeat copy
+  // changes it, which restarts the countdown.
+  const [copyCount, setCopyCount] = useState(0);
+
+  useEffect(() => {
+    if (copyCount === 0) return;
+    const timer = window.setTimeout(() => setCopyCount(0), COPIED_LABEL_MS);
+    return () => window.clearTimeout(timer);
+  }, [copyCount]);
+
   // The hint is shown first; the payment page opens when it goes away.
   useEffect(() => {
     if (!opening) return;
@@ -66,10 +79,11 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
   const handleMethodChange = (next: PaymentMethod) => {
     setMethod(next);
     setOpening(false);
+    setCopyCount(0);
   };
 
   const handleCopyCard = async () => {
-    if (await copyText(TRANSFER_CARD_NUMBER)) toast.success(t('linkCheckout.cardCopied'));
+    if (await copyText(TRANSFER_CARD_NUMBER)) setCopyCount(count => count + 1);
     else toast.error(t('linkCheckout.cardCopyFailed'));
   };
 
@@ -142,7 +156,7 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
           data-testid="copy-card"
           className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
         >
-          {t('linkCheckout.copyCard')}
+          <span aria-live="polite">{t(copyCount > 0 ? 'linkCheckout.cardCopied' : 'linkCheckout.copyCard')}</span>
         </button>
       )}
     </div>
