@@ -148,8 +148,9 @@ model PaymentRequest {
   id               String    @id @default(cuid())
   venueId          String
   venue            Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  name             String
-  phone            String
+  // Contacts are no longer collected; only requests made before that have them.
+  name             String?
+  phone            String?
   quantity         Int
   amount           Decimal   @db.Decimal(10, 2)
   createdAt        DateTime  @default(now())

@@ -74,7 +74,7 @@ const en = {
     pay: 'Pay',
     creating: 'Preparing link...',
     failed: 'Could not create the payment link. Please try again.',
-    summary: 'Tickets: {{count}} · Total: {{amount}} · Name: {{name}}',
+    summary: 'Tickets: {{count}} · Total: {{amount}}',
     openPayment: 'Go to payment',
     pageHint: 'If the payment page does not open, please refresh this page.',
     copyCard: 'Or copy the card number to pay by transfer *{{last4}}.',

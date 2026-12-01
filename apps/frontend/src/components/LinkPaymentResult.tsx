@@ -14,7 +14,6 @@ const TAP_HINT_MS = 3000;
 
 interface Props {
   result: PaymentRequestResult;
-  buyerName: string;
   currency: string;
   onReset: () => void;
 }
@@ -23,7 +22,7 @@ interface Props {
  * Shown after a payment request is created: the QR and link to pay, the receipt reminder,
  * and the buyer's "I paid" claim. The claim only tells the admin to look for the receipt.
  */
-export function LinkPaymentResult({ result, buyerName, currency, onReset }: Props) {
+export function LinkPaymentResult({ result, currency, onReset }: Props) {
   const { t } = useTranslation();
   const [agreed, setAgreed] = useState(false);
   // Shown only while the cursor is over the locked button (or briefly after a tap).
@@ -77,7 +76,6 @@ export function LinkPaymentResult({ result, buyerName, currency, onReset }: Prop
         {t('linkCheckout.summary', {
           count: result.quantity,
           amount: formatPrice(Number(result.amount), currency),
-          name: buyerName,
         })}
       </p>
 

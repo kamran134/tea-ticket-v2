@@ -125,7 +125,7 @@ describe('POST /api/payment-requests', () => {
 
     const res = await request(app)
       .post('/api/payment-requests')
-      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 2 })
+      .send({ venueId, quantity: 2 })
       .expect(201);
 
     expect(res.body.data.paymentUrl).toBe(LINKS[1]);
@@ -134,7 +134,22 @@ describe('POST /api/payment-requests', () => {
     const rows = await prisma.paymentRequest.findMany({ where: { venueId } });
     expect(rows).toHaveLength(1);
     expect(rows[0].quantity).toBe(2);
-    expect(rows[0].name).toBe('Анна');
+    expect(rows[0].name).toBeNull();
+    expect(rows[0].phone).toBeNull();
+  });
+
+  it('does not store contacts sent by a cached older page', async () => {
+    const { token } = await seedSuperAdmin(prisma);
+    const { id: venueId } = await createConfiguredVenue(token);
+
+    await request(app)
+      .post('/api/payment-requests')
+      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 1 })
+      .expect(201);
+
+    const row = await prisma.paymentRequest.findFirstOrThrow({ where: { venueId } });
+    expect(row.name).toBeNull();
+    expect(row.phone).toBeNull();
   });
 
   it('answers with amount zero when no ticket price is set', async () => {
@@ -143,7 +158,7 @@ describe('POST /api/payment-requests', () => {
 
     const res = await request(app)
       .post('/api/payment-requests')
-      .send({ venueId, name: 'Илья', phone: '+994501234567', quantity: 1 })
+      .send({ venueId, quantity: 1 })
       .expect(201);
     expect(Number(res.body.data.amount)).toBe(0);
   });
@@ -154,7 +169,7 @@ describe('POST /api/payment-requests', () => {
 
     const res = await request(app)
       .post('/api/payment-requests')
-      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 4 })
+      .send({ venueId, quantity: 4 })
       .expect(400);
     expect(res.body.error.code).toBe(ErrorCodes.INVALID_QUANTITY);
   });
@@ -166,7 +181,7 @@ describe('POST /api/payment-requests', () => {
     for (const quantity of [0, 11, 1.5]) {
       await request(app)
         .post('/api/payment-requests')
-        .send({ venueId, name: 'Анна', phone: '+994501234567', quantity })
+        .send({ venueId, quantity })
         .expect(400);
     }
   });
@@ -177,7 +192,7 @@ describe('POST /api/payment-requests', () => {
 
     const res = await request(app)
       .post('/api/payment-requests')
-      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 1 })
+      .send({ venueId, quantity: 1 })
       .expect(409);
     expect(res.body.error.code).toBe(ErrorCodes.EVENT_NOT_AVAILABLE);
   });
@@ -193,7 +208,7 @@ describe('GET /api/payment-requests', () => {
     const { id: venueId } = await createConfiguredVenue(token);
     await request(app)
       .post('/api/payment-requests')
-      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 3 })
+      .send({ venueId, quantity: 3 })
       .expect(201);
 
     const res = await request(app)
@@ -212,7 +227,7 @@ describe('POST /api/payment-requests/:id/buyer-confirm', () => {
     const { id: venueId } = await createConfiguredVenue(token);
     const created = await request(app)
       .post('/api/payment-requests')
-      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 1 })
+      .send({ venueId, quantity: 1 })
       .expect(201);
     const requestId = created.body.data.id as string;
 
@@ -247,7 +262,7 @@ describe('POST /api/payment-requests/:id/link-open', () => {
     const { id: venueId } = await createConfiguredVenue(token);
     const created = await request(app)
       .post('/api/payment-requests')
-      .send({ venueId, name: 'Анна', phone: '+994501234567', quantity: 1 })
+      .send({ venueId, quantity: 1 })
       .expect(201);
     const requestId = created.body.data.id as string;
 

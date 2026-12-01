@@ -74,7 +74,7 @@ const az = {
     pay: 'Ödə',
     creating: 'Link hazırlanır...',
     failed: 'Ödəniş linkini yaratmaq mümkün olmadı. Yenidən cəhd edin.',
-    summary: 'Biletlər: {{count}} · Məbləğ: {{amount}} · Ad: {{name}}',
+    summary: 'Biletlər: {{count}} · Məbləğ: {{amount}}',
     openPayment: 'Ödəniş səhifəsinə keçid',
     pageHint: 'Ödəniş səhifəsi açılmırsa, zəhmət olmasa səhifəni yeniləyin.',
     copyCard: 'Və ya köçürmə ilə ödəniş üçün kart nömrəsini kopyalayın *{{last4}}.',

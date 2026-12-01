@@ -257,8 +257,6 @@ export const api = {
 
   async createPaymentRequest(payload: {
     venueId: string;
-    name: string;
-    phone: string;
     quantity: number;
   }): Promise<PaymentRequestResult> {
     return request('/api/payment-requests', {

@@ -10,8 +10,6 @@ const MAX_TICKETS_PER_BUYER = 10;
 
 const createRequestSchema = z.object({
   venueId: z.string().min(1).max(100),
-  name: z.string().trim().min(1).max(200),
-  phone: z.string().trim().min(7).max(20),
   quantity: z.number().int().min(1).max(MAX_TICKETS_PER_BUYER),
 });
 
@@ -60,7 +58,7 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
   router.post('/', registerRateLimit, async (req, res) => {
     const parsed = createRequestSchema.safeParse(req.body);
     if (!parsed.success) return failZod(res, parsed.error);
-    const { venueId, name, phone, quantity } = parsed.data;
+    const { venueId, quantity } = parsed.data;
 
     try {
       const venue = await prisma.venue.findUnique({
@@ -86,7 +84,7 @@ export function paymentRequestsRouter(prisma: PrismaClient): Router {
       const amount = unitPrice.mul(quantity);
 
       const request = await prisma.paymentRequest.create({
-        data: { venueId: venue.id, name, phone, quantity, amount },
+        data: { venueId: venue.id, quantity, amount },
         select: { id: true, quantity: true, amount: true },
       });
 

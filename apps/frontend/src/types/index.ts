@@ -197,8 +197,9 @@ export interface PaymentRequestResult {
 export interface PaymentRequestRow {
   id: string;
   venueId: string;
-  name: string;
-  phone: string;
+  /** Only on requests made before contacts stopped being collected. */
+  name: string | null;
+  phone: string | null;
   quantity: number;
   amount: string;
   createdAt: string;

@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
 import { api } from '../services/api';
 import { translateApiError } from '../i18n/apiErrors';
 import { formatPrice } from '../i18n/format';
@@ -20,8 +18,6 @@ interface Props {
 export function LinkCheckout({ venue }: Props) {
   const { t } = useTranslation();
   const [quantity, setQuantity] = useState(1);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState<string | undefined>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<PaymentRequestResult | null>(null);
@@ -34,23 +30,17 @@ export function LinkCheckout({ venue }: Props) {
     return <p className="text-center text-gray-500 py-6">{t('linkCheckout.notOpen')}</p>;
   }
 
-  const canSubmit = !!name.trim() && !!phone && isValidPhoneNumber(phone) && !submitting;
   const total = unitPrice !== null ? unitPrice * quantity : null;
 
   const setQty = (next: number) => setQuantity(Math.min(maxTickets, Math.max(1, next)));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit || !phone) return;
+    if (submitting) return;
     setSubmitting(true);
     setError('');
     try {
-      const created = await api.createPaymentRequest({
-        venueId: venue.id,
-        name: name.trim(),
-        phone,
-        quantity,
-      });
+      const created = await api.createPaymentRequest({ venueId: venue.id, quantity });
       setResult(created);
     } catch (err) {
       setError(translateApiError(err, 'linkCheckout.failed'));
@@ -63,7 +53,6 @@ export function LinkCheckout({ venue }: Props) {
     return (
       <LinkPaymentResult
         result={result}
-        buyerName={name.trim()}
         currency={currency}
         onReset={() => setResult(null)}
       />
@@ -109,40 +98,10 @@ export function LinkCheckout({ venue }: Props) {
         </div>
       )}
 
-      <div>
-        <label htmlFor="link-name" className="block text-sm font-medium text-gray-700 mb-1">{t('register.yourName')}</label>
-        <input
-          id="link-name"
-          data-testid="register-name"
-          type="text"
-          className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          required
-        />
-      </div>
-
-      <div>
-        <label htmlFor="link-phone" className="block text-sm font-medium text-gray-700 mb-1">{t('register.phoneLabel')}</label>
-        <PhoneInput
-          international
-          defaultCountry="AZ"
-          placeholder="XX XXX XX XX"
-          value={phone}
-          onChange={setPhone}
-          limitMaxLength
-          numberInputProps={{ id: 'link-phone', 'data-testid': 'register-phone' }}
-          required
-        />
-        {!!phone && !isValidPhoneNumber(phone) && (
-          <p className="text-xs text-red-500 mt-1">{t('register.phoneInvalid')}</p>
-        )}
-      </div>
-
       <button
         type="submit"
         data-testid="register-submit"
-        disabled={!canSubmit}
+        disabled={submitting}
         className="w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors"
       >
         {submitting ? t('linkCheckout.creating') : t('linkCheckout.pay')}

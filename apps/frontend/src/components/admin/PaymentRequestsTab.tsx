@@ -39,6 +39,8 @@ export function PaymentRequestsTab({ venues }: Props) {
 
   const venue = venues.find(v => v.id === venueId);
   const currency = venue?.currency ?? '₼';
+  // Contacts are no longer collected; the columns appear only for events with older requests.
+  const hasContacts = rows.some(r => r.name || r.phone);
   const totals = useMemo(() => rows.reduce(
     (acc, r) => ({
       tickets: acc.tickets + r.quantity,
@@ -80,8 +82,8 @@ export function PaymentRequestsTab({ venues }: Props) {
           <thead>
             <tr className="text-left text-gray-500 border-b">
               <th className="py-2 pr-4 font-medium">Время</th>
-              <th className="py-2 pr-4 font-medium">Имя</th>
-              <th className="py-2 pr-4 font-medium">Телефон</th>
+              {hasContacts && <th className="py-2 pr-4 font-medium">Имя</th>}
+              {hasContacts && <th className="py-2 pr-4 font-medium">Телефон</th>}
               <th className="py-2 pr-4 font-medium">Билетов</th>
               <th className="py-2 pr-4 font-medium">Сумма</th>
               <th className="py-2 pr-4 font-medium">Открыл оплату</th>
@@ -92,8 +94,8 @@ export function PaymentRequestsTab({ venues }: Props) {
             {rows.map(r => (
               <tr key={r.id} className="border-b last:border-0">
                 <td className="py-2 pr-4 whitespace-nowrap">{new Date(r.createdAt).toLocaleString('ru-RU')}</td>
-                <td className="py-2 pr-4">{r.name}</td>
-                <td className="py-2 pr-4 whitespace-nowrap">{r.phone}</td>
+                {hasContacts && <td className="py-2 pr-4">{r.name ?? '—'}</td>}
+                {hasContacts && <td className="py-2 pr-4 whitespace-nowrap">{r.phone ?? '—'}</td>}
                 <td className="py-2 pr-4">{r.quantity}</td>
                 <td className="py-2 pr-4 whitespace-nowrap">{formatPrice(Number(r.amount), currency)}</td>
                 <td className="py-2 pr-4 whitespace-nowrap">
@@ -110,7 +112,7 @@ export function PaymentRequestsTab({ venues }: Props) {
             ))}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-6 text-center text-gray-400">Заявок пока нет</td>
+                <td colSpan={hasContacts ? 7 : 5} className="py-6 text-center text-gray-400">Заявок пока нет</td>
               </tr>
             )}
           </tbody>
