@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '../services/toast';
 import { api } from '../services/api';
@@ -6,6 +6,8 @@ import type { PaymentRequestResult } from '../types';
 import { formatPrice } from '../i18n/format';
 import { copyText } from '../lib/clipboard';
 import { TRANSFER_CARD_NUMBER } from '../lib/site';
+
+const PAGE_HINT_MS = 3000;
 
 type PaymentMethod = 'bank' | 'transfer';
 
@@ -27,6 +29,28 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<PaymentMethod>('bank');
 
+  // Number of clicks on the payment link, so that a repeat click restarts the countdown.
+  const [openCount, setOpenCount] = useState(0);
+  const [pageHintVisible, setPageHintVisible] = useState(false);
+
+  // The payment page opens in a new tab, so the hint only counts down while this tab is visible:
+  // otherwise it would be gone before the buyer comes back.
+  useEffect(() => {
+    if (openCount === 0) return;
+    let timer: number | undefined;
+    const syncTimer = () => {
+      window.clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(() => setPageHintVisible(false), PAGE_HINT_MS);
+    };
+    setPageHintVisible(true);
+    syncTimer();
+    document.addEventListener('visibilitychange', syncTimer);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', syncTimer);
+    };
+  }, [openCount]);
+
   const handleCopyCard = async () => {
     if (await copyText(TRANSFER_CARD_NUMBER)) toast.success(t('linkCheckout.cardCopied'));
     else toast.error(t('linkCheckout.cardCopyFailed'));
@@ -39,7 +63,7 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
         <p className="mt-1">{t('linkCheckout.keepReceiptBody')}</p>
       </div>
 
-      <p className="text-sm text-gray-600">
+      <p className="text-base uppercase text-gray-600">
         {t('linkCheckout.summary', {
           count: result.quantity,
           amount: formatPrice(Number(result.amount), currency),
@@ -75,14 +99,17 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
             onClick={() => {
               // Not awaited: opening the payment page must never wait on our server.
               api.markPaymentLinkOpened(result.id).catch(() => undefined);
+              setOpenCount(count => count + 1);
             }}
             className="block w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 transition-colors"
           >
             {t('linkCheckout.openPayment')}
           </a>
-          <p className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">
-            {t('linkCheckout.pageHint')}
-          </p>
+          {pageHintVisible && (
+            <p role="status" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">
+              {t('linkCheckout.pageHint')}
+            </p>
+          )}
         </>
       ) : (
         <button
