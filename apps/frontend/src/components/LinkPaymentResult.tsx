@@ -119,9 +119,15 @@ export function LinkPaymentResult({ result, currency, onReset }: Props) {
             {t('linkCheckout.openPayment')}
           </button>
           {opening && (
-            <p role="status" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-left text-sm font-semibold text-amber-900">
-              {t('linkCheckout.pageHint')}
-            </p>
+            // !mt-0: the parent's space-y margin would push the overlay off the top edge.
+            <div className="fixed inset-0 z-[80] !mt-0 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
+              {/* The amber background is translucent in the dark theme, so it needs a solid base. */}
+              <div className="w-full max-w-sm rounded-xl bg-white shadow-xl">
+                <p role="status" className="rounded-xl border-2 border-amber-400 bg-amber-50 p-5 text-center font-semibold text-amber-900">
+                  {t('linkCheckout.pageHint')}
+                </p>
+              </div>
+            </div>
           )}
         </>
       ) : (
