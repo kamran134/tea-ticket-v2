@@ -89,10 +89,20 @@ export function describePmoResultCode(code: string): string | null {
 }
 
 /**
- * Approval codes: '0' None, '1' Approved, '2' Approved Partial, '3' Approved Purchase Only.
- * The docs list 2 and 3 as approvals, so a transaction ending on either of them must not be
- * reported as a failure.
+ * Approval codes: '0' None, '1' Approved, '2' Approved Partial, '3' Approved Purchase Only,
+ * '96' Approved frictionless (3-D Secure passed without a challenge). A transaction ending
+ * on any of them moved the money and must not be reported as a failure.
  */
+const APPROVAL_CODES: ReadonlySet<string> = new Set(['0', '1', '2', '3', '96']);
+
 export function isPmoApproval(code: string): boolean {
-  return code === '0' || code === '1' || code === '2' || code === '3';
+  return APPROVAL_CODES.has(code);
+}
+
+/**
+ * '4' Postponed: the bank accepted the operation but has not executed it yet. The
+ * outcome is unknown — treat it like a timeout, never as a decline.
+ */
+export function isPmoPending(code: string): boolean {
+  return code === '4';
 }

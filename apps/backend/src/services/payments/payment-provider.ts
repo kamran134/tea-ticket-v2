@@ -17,6 +17,13 @@ export interface PaymentProvider {
    */
   readonly supportsWebhooks: boolean;
 
+  /**
+   * How long the provider's hosted payment page accepts a payment after the order
+   * is created. The booking is held at least this long once the buyer starts paying,
+   * so the bank cannot take money for seats we have already released.
+   */
+  readonly sessionLifetimeMs: number;
+
   createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult>;
 
   /** Обязателен только когда supportsWebhooks === true. */

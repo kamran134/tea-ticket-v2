@@ -30,6 +30,7 @@ import { ChangePasswordDialog } from './admin/ChangePasswordDialog';
 import { InboundEmailBadge } from './InboundEmailBadge';
 import { PromosTab } from './admin/PromosTab';
 import { RefundDialog } from './admin/RefundDialog';
+import { PaymentIssuesPanel } from './admin/PaymentIssuesPanel';
 import { PickerInput } from './PickerInput';
 
 type PendingConfirm = { title: string; message: string; onConfirm: () => void };
@@ -294,8 +295,11 @@ export function ManagePanel() {
     return () => clearTimeout(t);
   }, [newVenueSlug]);
 
+  const [paymentIssuesKey, setPaymentIssuesKey] = useState(0);
+
   const loadTickets = () => {
     setTicketsLoading(true);
+    setPaymentIssuesKey(k => k + 1);
     api.getTickets(filterVenueId || undefined)
       .then(setAllTickets)
       .finally(() => setTicketsLoading(false));
@@ -889,6 +893,11 @@ export function ManagePanel() {
         {/* TICKETS TAB */}
         {tab === 'tickets' && (
           <div className="space-y-4">
+            <PaymentIssuesPanel
+              currency={ticketCurrency}
+              canRefund={canRefundTickets}
+              refreshKey={paymentIssuesKey}
+            />
             <div className="flex gap-2">
               <select
                 className="flex-1 border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
@@ -947,7 +956,7 @@ export function ManagePanel() {
                   const t = group.tickets[0];
                   const badge = STATUS_STYLE[t.status];
                   return (
-                    <div key={group.key} className="bg-white rounded-xl shadow-sm p-4 space-y-3">
+                    <div key={group.key} className="bg-white rounded-xl shadow-sm p-4 space-y-3" data-testid={`ticket-card-${group.key}`}>
                       <div className="flex justify-between items-start">
                         <div>
                           <div className="font-semibold text-gray-800">{t.name}</div>
@@ -1010,6 +1019,7 @@ export function ManagePanel() {
                           <button
                             type="button"
                             onClick={() => setRefundTickets([t])}
+                            data-testid="ticket-refund"
                             className="flex-1 py-2 bg-purple-700 text-white rounded-xl font-semibold hover:bg-purple-800 transition-colors text-sm"
                           >
                             Вернуть деньги
@@ -1041,7 +1051,7 @@ export function ManagePanel() {
                 const isExpanded = expandedGroups.has(group.key);
 
                 return (
-                  <div key={group.key} className="bg-white rounded-xl shadow-sm p-4 space-y-3">
+                  <div key={group.key} className="bg-white rounded-xl shadow-sm p-4 space-y-3" data-testid={`ticket-card-${group.key}`}>
                     <button
                       type="button"
                       onClick={() => toggleGroupExpanded(group.key)}
@@ -1145,6 +1155,7 @@ export function ManagePanel() {
                       <button
                         type="button"
                         onClick={() => setRefundTickets(group.tickets)}
+                        data-testid="group-refund"
                         className="w-full py-2 bg-purple-700 text-white rounded-xl font-semibold hover:bg-purple-800 transition-colors text-sm"
                       >
                         Вернуть деньги

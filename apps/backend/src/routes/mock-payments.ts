@@ -48,6 +48,14 @@ export function mockPaymentsRouter(): Router {
 </body>
 </html>`;
 
+    // helmet's default CSP has form-action 'self'. A form submit is checked against
+    // every redirect it follows too, and this one ends on the frontend (the bank's
+    // return URL → /ticket), which is another origin in dev and CI. Allow just that.
+    const frontendOrigin = new URL(process.env.PUBLIC_FRONTEND_URL ?? process.env.PUBLIC_APP_URL ?? 'http://localhost:5173').origin;
+    res.setHeader(
+      'Content-Security-Policy',
+      `default-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self' ${frontendOrigin}; frame-ancestors 'self'`,
+    );
     return res.type('html').send(html);
   });
 

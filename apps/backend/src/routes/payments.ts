@@ -2,11 +2,19 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { PaymentService } from '../services/payments/payment-service';
 import { PaymentError } from '../services/payments/payment-service';
-import { ErrorCodes, fail, failZod } from '../errors';
+import { AppError, ErrorCodes, fail, failApp, failZod } from '../errors';
 import { logScope } from '../middleware/requestId';
+import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
+import { AuditActions, recordAudit } from '../services/audit';
+import { prisma } from '../db';
+import { assertVenueAccess, venueOwnerWhere } from '../services/venue-access';
 
 const createSchema = z.object({
   ticketId: z.string().min(1),
+});
+
+const statusQuerySchema = z.object({
+  token: z.string().min(1),
 });
 
 export function paymentsRouter(paymentService: PaymentService): Router {
@@ -18,13 +26,13 @@ export function paymentsRouter(paymentService: PaymentService): Router {
       return failZod(res, parsed.error);
     }
     try {
-      const data = await paymentService.createPaymentForTicket(parsed.data.ticketId);
-      logScope('payments/create', 'payment created', {
-        paymentId: data.paymentId,
+      const { payment, reused } = await paymentService.createPaymentForTicket(parsed.data.ticketId);
+      logScope('payments/create', reused ? 'active payment reused' : 'payment created', {
+        paymentId: payment.paymentId,
         ticketId: parsed.data.ticketId,
-        amount: data.amount,
+        amount: payment.amount,
       });
-      return res.status(201).json({ success: true, data });
+      return res.status(201).json({ success: true, data: payment });
     } catch (err) {
       if (err instanceof PaymentError) {
         return fail(res, err.status, err.code, err.message);
@@ -34,10 +42,66 @@ export function paymentsRouter(paymentService: PaymentService): Router {
     }
   });
 
-  router.get('/:id/status', async (req, res) => {
-    const returnToken = typeof req.query.token === 'string' ? req.query.token : undefined;
+  // Admin: payments that took money without a confirmed booking, and refunds
+  // waiting for the bank's outcome. Registered before /:id/status on purpose.
+  router.get('/issues', requireAuth, requirePermission('tickets.view'), async (req, res) => {
     try {
-      const data = await paymentService.getPaymentStatus(req.params.id, returnToken);
+      const actor = actorOf(req);
+      const venueIds = actor.isSuperAdmin
+        ? null
+        : (await prisma.venue.findMany({ where: venueOwnerWhere(actor), select: { id: true } })).map(v => v.id);
+      const data = await paymentService.listPaymentIssues(venueIds);
+      return res.json({ success: true, data });
+    } catch (err) {
+      console.error('[payments/issues]', err);
+      return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Failed to load payment issues');
+    }
+  });
+
+  // Admin: refund the whole remaining amount of a REQUIRES_REVIEW payment.
+  router.post('/:id/refund', requireAuth, requirePermission('tickets.refund'), async (req, res) => {
+    try {
+      const actor = actorOf(req);
+      const payment = await prisma.payment.findUnique({ where: { id: req.params.id } });
+      if (!payment) {
+        return fail(res, 404, ErrorCodes.PAYMENT_NOT_FOUND, 'Платёж не найден');
+      }
+      const ticket = await prisma.ticket.findFirst({
+        where: { OR: [{ id: payment.checkoutId }, { groupId: payment.checkoutId }] },
+        include: { venue: { select: { createdById: true } } },
+      });
+      // A payment whose tickets were deleted has no event to check: Super Admin only.
+      assertVenueAccess(actor, ticket?.venue.createdById ?? null);
+
+      const result = await paymentService.refundReviewPayment(payment.id, actor.id);
+      await recordAudit({
+        action: AuditActions.TICKET_REFUND,
+        actor,
+        req,
+        resource: 'payment',
+        resourceId: payment.id,
+        metadata: { amount: result.amount, reason: payment.failureCode, venueId: ticket?.venueId ?? null },
+      });
+      return res.json({ success: true, data: result });
+    } catch (err) {
+      if (err instanceof PaymentError) {
+        return fail(res, err.status, err.code, err.message);
+      }
+      if (err instanceof AppError) return failApp(res, err);
+      console.error('[payments/refund]', err);
+      return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Не удалось оформить возврат');
+    }
+  });
+
+  // The return token is required: the payment id alone must not be enough to read
+  // someone else's payment status.
+  router.get('/:id/status', async (req, res) => {
+    const parsed = statusQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      return fail(res, 404, ErrorCodes.PAYMENT_NOT_FOUND, 'Payment not found');
+    }
+    try {
+      const data = await paymentService.getPaymentStatus(req.params.id, parsed.data.token);
       return res.json({ success: true, data });
     } catch (err) {
       if (err instanceof PaymentError) {

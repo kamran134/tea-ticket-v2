@@ -10,13 +10,13 @@ import { amountsEqual, formatAmount, sumAmounts } from './decimal';
 import type { PaymentProvider } from './payment-provider';
 import type { ProviderPaymentState, ProviderPaymentStatus, WebhookEvent } from './types';
 
-import { ACTIVE_PAYMENT_STATUSES, TERMINAL_PAYMENT_STATUSES } from './types';
+import { ACTIVE_PAYMENT_STATUSES, RefundDeclinedError, TERMINAL_PAYMENT_STATUSES } from './types';
 import { expireStaleBookings as expireBookings, expireStalePayments as expirePayments } from '../booking-expiry';
 import { enqueueTicketConfirmedEmail } from '../email';
 import { ErrorCodes } from '../../errors';
 import { logScope } from '../../middleware/requestId';
 
-export { getBookingHoldMs, getPaymentHoldMs } from '../ttl';
+export { getBookingHoldMs } from '../ttl';
 
 const ACTIVE_TICKET_STATUSES: TicketStatus[] = ['BOOKED', 'PENDING', 'CONFIRMED'];
 
@@ -32,12 +32,34 @@ const PROVIDER_TERMINAL_STATUSES: readonly ProviderPaymentStatus[] = [
 
 const SYNC_THROTTLE_MS = 2000;
 
+/**
+ * How long after creation an EXPIRED payment that has a bank order is still polled.
+ * Our hold can end while the bank's hosted page is still open (it lives 10 minutes
+ * on Kapital), so a customer can pay after we gave up on the session. Without this
+ * window such a payment is never seen: money taken, no ticket, nothing to review.
+ */
+export const LATE_PAYMENT_WINDOW_MS = 30 * 60_000;
+
+/** A pending refund younger than this may still have its bank call in flight. */
+const REFUND_SETTLE_DELAY_MS = 60_000;
+
+/**
+ * A pending refund the bank still shows as not executed after this long is
+ * declared failed. Shorter would risk releasing a postponed (pmo 4) refund that
+ * the bank executes later — and an operator retrying it into a double refund.
+ */
+const REFUND_FAIL_AFTER_MS = 15 * 60_000;
+
+/** Slack on top of the bank page lifetime: clock drift and the bank's own latency. */
+export const PAYMENT_SESSION_MARGIN_MS = 60_000;
+
 export interface PaymentServiceDeps {
   prisma: PrismaClient;
   provider: PaymentProvider;
   publicAppUrl: string;
   webhookBaseUrl: string;
-  paymentHoldMs: number;
+  /** Nominal booking hold (BOOKING_TTL_SECONDS); caps how far a payment may extend it. */
+  bookingHoldMs: number;
 }
 
 export interface CreatePaymentResponse {
@@ -47,6 +69,33 @@ export interface CreatePaymentResponse {
   amount: string;
   expiresAt: string | null;
   returnToken: string;
+}
+
+export interface CreatePaymentOutcome {
+  payment: CreatePaymentResponse;
+  /** true when an active payment session of the checkout was returned instead of a new one. */
+  reused: boolean;
+}
+
+export interface RefundResult {
+  amount: string;
+  partial: boolean;
+  ticketIds: string[];
+}
+
+export interface PaymentIssue {
+  paymentId: string;
+  providerPaymentId: string | null;
+  status: PaymentStatus;
+  failureCode: string | null;
+  amount: string;
+  refundedAmount: string;
+  paidAt: string | null;
+  createdAt: string;
+  pendingRefund: { id: string; amount: string; createdAt: string } | null;
+  venue: { id: string; name: string; date: string } | null;
+  buyer: { name: string; phone: string; email: string | null } | null;
+  tickets: Array<{ id: string; status: TicketStatus; zoneName: string | null; price: string }>;
 }
 
 export interface PaymentStatusResponse {
@@ -67,7 +116,7 @@ export class PaymentService {
 
   constructor(private readonly deps: PaymentServiceDeps) {}
 
-  async createPaymentForTicket(ticketId: string): Promise<CreatePaymentResponse> {
+  async createPaymentForTicket(ticketId: string): Promise<CreatePaymentOutcome> {
     const ticket = await this.deps.prisma.ticket.findUnique({ where: { id: ticketId } });
     if (!ticket) {
       throw new PaymentError(404, 'Ticket not found', ErrorCodes.TICKET_NOT_FOUND);
@@ -95,13 +144,18 @@ export class PaymentService {
       },
     });
     if (existing) {
-      return this.toCreateResponse(existing);
+      return { payment: this.toCreateResponse(existing), reused: true };
     }
 
     const amount = sumAmounts(tickets.map(t => t.price));
-    const holdMs = this.deps.paymentHoldMs;
-    const ticketExpiresAt = tickets[0].expiresAt ?? new Date(Date.now() + holdMs);
-    const paymentExpiresAt = new Date(Math.min(ticketExpiresAt.getTime(), Date.now() + holdMs));
+    if (!new Prisma.Decimal(amount).greaterThan(0)) {
+      // A free checkout (100% promo) is confirmed at registration and never reaches
+      // the bank: the gateway accepts a 0.00 order but never completes it.
+      throw new PaymentError(409, 'Payment is not required for a free checkout', ErrorCodes.PAYMENT_NOT_REQUIRED);
+    }
+    // Taken before the bank call: the hosted page cannot outlive startedAt + its lifetime.
+    const startedAt = Date.now();
+    const holdUntil = this.holdForPayment(tickets, startedAt);
 
     const idempotencyKey = `checkout:${checkoutId}:${randomBytes(8).toString('hex')}`;
     const returnToken = randomBytes(24).toString('hex');
@@ -114,7 +168,7 @@ export class PaymentService {
         amount,
         status: 'CREATED',
         returnToken,
-        expiresAt: paymentExpiresAt,
+        expiresAt: holdUntil,
       },
     });
 
@@ -128,16 +182,23 @@ export class PaymentService {
         webhookUrl: `${this.deps.webhookBaseUrl}/api/webhooks/payments/${this.deps.provider.name}`,
       });
 
-      const updated = await this.deps.prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          providerPaymentId: providerResult.providerPaymentId,
-          redirectUrl: providerResult.redirectUrl,
-          status: this.mapProviderStatusToDb(providerResult.status),
-        },
-      });
+      const [updated] = await this.deps.prisma.$transaction([
+        this.deps.prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            providerPaymentId: providerResult.providerPaymentId,
+            redirectUrl: providerResult.redirectUrl,
+            status: this.mapProviderStatusToDb(providerResult.status),
+          },
+        }),
+        // Hold the seats for as long as the bank page can still take the money.
+        this.deps.prisma.ticket.updateMany({
+          where: { id: { in: tickets.map(t => t.id) }, status: 'BOOKED' },
+          data: { expiresAt: holdUntil },
+        }),
+      ]);
 
-      return this.toCreateResponse(updated);
+      return { payment: this.toCreateResponse(updated), reused: false };
     } catch (err) {
       await this.deps.prisma.payment.update({
         where: { id: payment.id },
@@ -145,6 +206,20 @@ export class PaymentService {
       });
       throw err;
     }
+  }
+
+  /**
+   * The booking must outlive the bank's hosted page, or a buyer could pay for seats
+   * that were already released. The extension is bounded: at most one page lifetime
+   * past the nominal hold, so cancelling and paying again cannot hold seats forever.
+   */
+  private holdForPayment(tickets: Array<{ expiresAt: Date | null; bookedAt: Date }>, startedAt: number): Date {
+    const sessionEnd = startedAt + this.deps.provider.sessionLifetimeMs + PAYMENT_SESSION_MARGIN_MS;
+    const current = Math.min(...tickets.map(t => t.expiresAt?.getTime() ?? Number.POSITIVE_INFINITY));
+    const bookedAt = Math.min(...tickets.map(t => t.bookedAt.getTime()));
+    const cap = bookedAt + this.deps.bookingHoldMs + this.deps.provider.sessionLifetimeMs + PAYMENT_SESSION_MARGIN_MS;
+    const wanted = Number.isFinite(current) ? Math.max(current, sessionEnd) : sessionEnd;
+    return new Date(Math.min(wanted, cap));
   }
 
   async getReturnRedirect(returnToken: string): Promise<string> {
@@ -178,9 +253,9 @@ export class PaymentService {
     return url.toString();
   }
 
-  async getPaymentStatus(paymentId: string, returnToken?: string): Promise<PaymentStatusResponse> {
+  async getPaymentStatus(paymentId: string, returnToken: string): Promise<PaymentStatusResponse> {
     let payment = await this.deps.prisma.payment.findFirst({
-      where: returnToken ? { id: paymentId, returnToken } : { id: paymentId },
+      where: { id: paymentId, returnToken },
     });
     if (!payment) {
       throw new PaymentError(404, 'Payment not found', ErrorCodes.PAYMENT_NOT_FOUND);
@@ -189,10 +264,7 @@ export class PaymentService {
     // Providers without webhooks (Kapital TXPG) never push us an update — this poll
     // endpoint is the only place status gets refreshed after the user returns from the
     // hosted payment page. Throttled internally (syncFromProvider), safe on every call.
-    if (
-      !this.deps.provider.supportsWebhooks &&
-      !(TERMINAL_PAYMENT_STATUSES as readonly string[]).includes(payment.status)
-    ) {
+    if (!this.deps.provider.supportsWebhooks && this.isSyncable(payment)) {
       await this.syncFromProvider(payment.id);
       payment = (await this.deps.prisma.payment.findUnique({ where: { id: payment.id } })) ?? payment;
     }
@@ -316,34 +388,71 @@ export class PaymentService {
   }
 
   /**
-   * Renamed from reconcileProcessingPayments: the old filter only looked at status
-   * PROCESSING, which a webhook-only provider transitions into but Kapital never does —
-   * its orders sit in CREATED until confirmed. Without this broadened filter, a Kapital
-   * payment abandoned mid-flow (browser closed on the HPP) would never get picked up
-   * by the cron and would sit unconfirmed forever. See TZ-KAPITAL-TXPG.md §A7(б).
+   * Polls the provider for every payment whose outcome can still change: open
+   * sessions (CREATED/PROCESSING — Kapital orders sit in CREATED until paid) and
+   * EXPIRED sessions with a bank order inside LATE_PAYMENT_WINDOW_MS, where the
+   * customer may have paid on a hosted page that outlived our hold.
    */
   async reconcilePendingPayments(): Promise<number> {
     const pending = await this.deps.prisma.payment.findMany({
       where: {
-        status: { in: ['CREATED', 'PROCESSING'] },
         providerPaymentId: { not: null },
+        OR: [
+          { status: { in: [...ACTIVE_PAYMENT_STATUSES] } },
+          { status: 'EXPIRED', createdAt: { gte: new Date(Date.now() - LATE_PAYMENT_WINDOW_MS) } },
+        ],
       },
     });
 
     let count = 0;
     for (const payment of pending) {
-      if (!payment.providerPaymentId) continue;
-      try {
-        const state = await this.deps.provider.getPaymentStatus(payment.providerPaymentId);
-        if (PROVIDER_TERMINAL_STATUSES.includes(state.status)) {
-          await this.applyProviderState(payment.id, state);
-          count++;
-        }
-      } catch (err) {
-        console.error(`[reconcile] payment ${payment.id}:`, err);
-      }
+      if (await this.pollProvider(payment.id, payment.providerPaymentId, 'reconcile')) count++;
     }
     return count;
+  }
+
+  /**
+   * Expiry pass for the cron. A webhook-less provider gets one last poll of every
+   * session that is about to expire, so a payment made in the final seconds of the
+   * hold confirms the booking instead of racing the expiry job.
+   */
+  async runExpiry(): Promise<{ expiredBookings: number; expiredPayments: number }> {
+    if (!this.deps.provider.supportsWebhooks) {
+      const due = await this.deps.prisma.payment.findMany({
+        where: {
+          status: { in: [...ACTIVE_PAYMENT_STATUSES] },
+          providerPaymentId: { not: null },
+          expiresAt: { lte: new Date() },
+        },
+        select: { id: true, providerPaymentId: true },
+      });
+      for (const payment of due) {
+        await this.pollProvider(payment.id, payment.providerPaymentId, 'expiry');
+      }
+    }
+    const expiredPayments = await expirePayments(this.deps.prisma);
+    const expiredBookings = await expireBookings(this.deps.prisma);
+    return { expiredBookings, expiredPayments };
+  }
+
+  /** Returns true when the provider reported a terminal state that was applied. */
+  private async pollProvider(paymentId: string, providerPaymentId: string | null, scope: string): Promise<boolean> {
+    if (!providerPaymentId) return false;
+    try {
+      const state = await this.deps.provider.getPaymentStatus(providerPaymentId);
+      if (!PROVIDER_TERMINAL_STATUSES.includes(state.status)) return false;
+      await this.applyProviderState(paymentId, state);
+      return true;
+    } catch (err) {
+      console.error(`[${scope}] payment ${paymentId}:`, err);
+      return false;
+    }
+  }
+
+  private isSyncable(payment: { status: PaymentStatus; providerPaymentId: string | null; createdAt: Date }): boolean {
+    if (!payment.providerPaymentId) return false;
+    if ((ACTIVE_PAYMENT_STATUSES as readonly string[]).includes(payment.status)) return true;
+    return payment.status === 'EXPIRED' && payment.createdAt.getTime() >= Date.now() - LATE_PAYMENT_WINDOW_MS;
   }
 
   /**
@@ -366,17 +475,9 @@ export class PaymentService {
     }
 
     const payment = await this.deps.prisma.payment.findUnique({ where: { id: paymentId } });
-    if (!payment || !payment.providerPaymentId) return;
-    if ((TERMINAL_PAYMENT_STATUSES as readonly string[]).includes(payment.status)) return;
+    if (!payment || !this.isSyncable(payment)) return;
 
-    try {
-      const state = await this.deps.provider.getPaymentStatus(payment.providerPaymentId);
-      if (PROVIDER_TERMINAL_STATUSES.includes(state.status)) {
-        await this.applyProviderState(paymentId, state);
-      }
-    } catch (err) {
-      console.error(`[sync] payment ${paymentId}:`, err);
-    }
+    await this.pollProvider(paymentId, payment.providerPaymentId, 'sync');
   }
 
   private async applyWebhookEvent(paymentId: string, event: WebhookEvent): Promise<void> {
@@ -404,10 +505,11 @@ export class PaymentService {
 
       await tx.payment.update({
         where: { id: paymentId },
+        // paidAt is the capture time and belongs to a success only: a declined
+        // order's finishTime is when the hosted page closed, not a payment.
         data: {
           status: dbStatus,
           failureCode: event.failureCode,
-          paidAt: event.paidAt ? new Date(event.paidAt) : null,
         },
       });
     });
@@ -465,6 +567,8 @@ export class PaymentService {
         OR: [{ id: checkoutId }, { groupId: checkoutId }],
       },
     });
+    // The provider's capture time, not the moment we happened to poll: a payment made
+    // inside the hold but noticed by the cron minutes later must still confirm.
     const now = paidAt ? new Date(paidAt) : new Date();
     const payment = await tx.payment.findUnique({ where: { id: paymentId } });
 
@@ -478,10 +582,13 @@ export class PaymentService {
 
     if (hasExpired || holdLapsed) {
       if (holdLapsed) {
+        // Release only seats whose own hold is over. A booking that is still held
+        // (only this payment session expired) stays bookable for a fresh payment.
         await tx.ticket.updateMany({
           where: {
             OR: [{ id: checkoutId }, { groupId: checkoutId }],
             status: 'BOOKED',
+            expiresAt: { lte: new Date() },
           },
           data: { status: 'EXPIRED' },
         });
@@ -576,18 +683,19 @@ export class PaymentService {
   }
 
   /**
-   * Refund the paid amount of the given tickets. They must belong to one
-   * checkout that has a succeeded card payment. A subset of a group is a
-   * partial refund: the bank is called once with the sum of those ticket
-   * prices (Kapital `type: "Refund"`), and only those tickets become REFUNDED.
-   * The row lock on the payment serialises two refunds of the same order so
-   * the second sees the first's status and does not charge the card twice.
+   * Refund the paid amount of the given tickets. They must belong to one checkout
+   * that has a succeeded card payment. A subset of a group is a partial refund: the
+   * bank is called once with the sum of those ticket prices (Kapital `type:
+   * "Refund"`), and only those tickets become REFUNDED.
+   *
+   * Two phases, because the bank call must never sit inside a DB transaction: a
+   * timeout there rolled the transaction back although the bank had already
+   * returned the money. Phase one reserves the amount under a row lock and records
+   * a PENDING refund; the bank is called outside any transaction; phase two settles
+   * the refund. An unknown outcome leaves it PENDING, which blocks another refund
+   * of the payment until reconcilePendingRefunds() settles it from the bank's data.
    */
-  async refundTickets(ticketIds: string[]): Promise<{
-    amount: string;
-    partial: boolean;
-    ticketIds: string[];
-  }> {
+  async refundTickets(ticketIds: string[], actorId: string | null = null): Promise<RefundResult> {
     const uniqueIds = [...new Set(ticketIds)].sort();
     if (uniqueIds.length === 0) {
       throw new PaymentError(400, 'Не выбраны билеты для возврата', ErrorCodes.VALIDATION_ERROR);
@@ -621,32 +729,18 @@ export class PaymentService {
         ErrorCodes.REFUND_NOT_AVAILABLE,
       );
     }
-    if (!this.deps.provider.refundPayment) {
-      throw new PaymentError(
-        501,
-        'Платёжный провайдер не умеет возвращать деньги',
-        ErrorCodes.REFUND_NOT_AVAILABLE,
-      );
-    }
+    this.assertRefundSupported();
 
     const refundAmount = sumAmounts(tickets.map(t => t.price));
-    const providerPaymentId = payment.providerPaymentId;
-    const refundPayment = this.deps.provider.refundPayment.bind(this.deps.provider);
 
-    return this.deps.prisma.$transaction(async tx => {
+    const refundId = await this.deps.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${payment.id} FOR UPDATE`;
-      if (uniqueIds.length === 1) {
-        await tx.$queryRaw`SELECT id FROM "Ticket" WHERE id = ${uniqueIds[0]} FOR UPDATE`;
-      } else {
-        await tx.$queryRaw`SELECT id FROM "Ticket" WHERE id IN (${Prisma.join(uniqueIds)}) FOR UPDATE`;
-      }
+      await tx.$queryRaw`SELECT id FROM "Ticket" WHERE id IN (${Prisma.join(uniqueIds)}) FOR UPDATE`;
 
-      const locked = await tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
       const fresh = await tx.ticket.findMany({ where: { id: { in: uniqueIds } } });
       if (fresh.length !== uniqueIds.length) {
         throw new PaymentError(404, 'Билет не найден', ErrorCodes.TICKET_NOT_FOUND);
       }
-
       for (const ticket of fresh) {
         if ((ticket.groupId ?? ticket.id) !== checkoutId) {
           throw new PaymentError(400, 'Билеты должны быть из одного заказа', ErrorCodes.VALIDATION_ERROR);
@@ -667,60 +761,285 @@ export class PaymentService {
         }
       }
 
-      const already = new Prisma.Decimal(locked.refundedAmount ?? 0);
-      const adding = new Prisma.Decimal(refundAmount);
-      const next = already.add(adding);
-      if (next.greaterThan(new Prisma.Decimal(locked.amount))) {
+      return this.reserveRefund(tx, payment.id, refundAmount, uniqueIds, actorId);
+    });
+
+    return this.executeRefund(refundId);
+  }
+
+  /**
+   * Return the whole remaining amount of a payment flagged REQUIRES_REVIEW — money
+   * taken without a confirmed booking (paid after the hold, amount mismatch, seat
+   * conflict). Tickets are left as they are: they were never confirmed by it.
+   */
+  async refundReviewPayment(paymentId: string, actorId: string | null = null): Promise<RefundResult> {
+    this.assertRefundSupported();
+
+    const refundId = await this.deps.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${paymentId} FOR UPDATE`;
+      const payment = await tx.payment.findUnique({ where: { id: paymentId } });
+      if (!payment) {
+        throw new PaymentError(404, 'Платёж не найден', ErrorCodes.PAYMENT_NOT_FOUND);
+      }
+      if (payment.status !== 'REQUIRES_REVIEW' || !payment.providerPaymentId) {
         throw new PaymentError(
           409,
-          'Сумма возврата больше остатка оплаты',
-          ErrorCodes.REFUND_EXCEEDS_PAYMENT,
+          'Вернуть целиком можно только оплату, которая требует проверки',
+          ErrorCodes.REFUND_NOT_ALLOWED,
         );
       }
+      const remaining = new Prisma.Decimal(payment.amount).sub(payment.refundedAmount);
+      if (!remaining.greaterThan(0)) {
+        throw new PaymentError(409, 'Эта оплата уже возвращена', ErrorCodes.REFUND_EXCEEDS_PAYMENT);
+      }
+      return this.reserveRefund(tx, payment.id, remaining.toFixed(4), [], actorId);
+    });
 
-      let approvalCode: string | null = null;
-      let pmoResultCode: string | null = null;
-      if (adding.greaterThan(0)) {
-        try {
-          const result = await refundPayment(providerPaymentId, refundAmount);
-          approvalCode = result.approvalCode;
-          pmoResultCode = result.pmoResultCode;
-        } catch (err) {
-          if (err instanceof PaymentError) throw err;
-          const detail = err instanceof Error ? err.message : 'Refund failed';
-          console.error(`[refund] provider rejected payment ${payment.id}: ${detail}`);
-          throw new PaymentError(502, 'Банк отклонил возврат', ErrorCodes.REFUND_FAILED);
+    return this.executeRefund(refundId);
+  }
+
+  /**
+   * Settles refunds left PENDING by an unknown bank outcome, by comparing the bank's
+   * own approved Refund transactions with what we have recorded as succeeded.
+   */
+  async reconcilePendingRefunds(): Promise<number> {
+    const now = Date.now();
+    const pending = await this.deps.prisma.paymentRefund.findMany({
+      where: { status: 'PENDING', createdAt: { lte: new Date(now - REFUND_SETTLE_DELAY_MS) } },
+      include: { payment: true },
+    });
+
+    let settled = 0;
+    for (const refund of pending) {
+      const providerPaymentId = refund.payment.providerPaymentId;
+      if (!providerPaymentId) continue;
+      try {
+        const state = await this.deps.provider.getPaymentStatus(providerPaymentId);
+        if (state.refundedAmount === null) continue;
+
+        const recorded = await this.deps.prisma.paymentRefund.aggregate({
+          where: { paymentId: refund.paymentId, status: 'SUCCEEDED' },
+          _sum: { amount: true },
+        });
+        const executedByBank = new Prisma.Decimal(state.refundedAmount);
+        const unaccounted = executedByBank.sub(recorded._sum.amount ?? 0);
+
+        if (unaccounted.greaterThanOrEqualTo(refund.amount)) {
+          await this.settleRefund(refund.id, { outcome: 'SUCCEEDED', approvalCode: null, pmoResultCode: null });
+          settled++;
+        } else if (unaccounted.isZero() && now - refund.createdAt.getTime() >= REFUND_FAIL_AFTER_MS) {
+          await this.settleRefund(refund.id, { outcome: 'FAILED', reason: 'Банк не провёл возврат' });
+          settled++;
+        } else if (!unaccounted.isZero()) {
+          console.error(
+            `[refund-reconcile] refund ${refund.id}: bank refunded ${executedByBank.toFixed(4)}, ` +
+              `recorded ${new Prisma.Decimal(recorded._sum.amount ?? 0).toFixed(4)}, pending ${formatAmount(refund.amount)} — needs a human`,
+          );
         }
+      } catch (err) {
+        console.error(`[refund-reconcile] refund ${refund.id}:`, err);
+      }
+    }
+    return settled;
+  }
+
+  /**
+   * Payments the organiser must act on: money taken without a confirmed booking
+   * (REQUIRES_REVIEW, not yet refunded) and refunds stuck on an unknown bank outcome.
+   * `venueIds` null means every event (Super Admin).
+   */
+  async listPaymentIssues(venueIds: string[] | null): Promise<PaymentIssue[]> {
+    const payments = await this.deps.prisma.payment.findMany({
+      where: {
+        OR: [{ status: 'REQUIRES_REVIEW' }, { refunds: { some: { status: 'PENDING' } } }],
+      },
+      include: { refunds: { where: { status: 'PENDING' } } },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+
+    const open = payments.filter(
+      p => p.refunds.length > 0 || new Prisma.Decimal(p.refundedAmount).lessThan(p.amount),
+    );
+    if (open.length === 0) return [];
+
+    const checkoutIds = open.map(p => p.checkoutId);
+    const tickets = await this.deps.prisma.ticket.findMany({
+      where: { OR: [{ id: { in: checkoutIds } }, { groupId: { in: checkoutIds } }] },
+      include: { venue: { select: { id: true, name: true, date: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const byCheckout = new Map<string, typeof tickets>();
+    for (const ticket of tickets) {
+      const key = ticket.groupId ?? ticket.id;
+      byCheckout.set(key, [...(byCheckout.get(key) ?? []), ticket]);
+    }
+
+    const issues: PaymentIssue[] = [];
+    for (const payment of open) {
+      const group = byCheckout.get(payment.checkoutId) ?? [];
+      const main = group[0];
+      if (venueIds && (!main || !venueIds.includes(main.venueId))) continue;
+      const pendingRefund = payment.refunds[0];
+      issues.push({
+        paymentId: payment.id,
+        providerPaymentId: payment.providerPaymentId,
+        status: payment.status,
+        failureCode: payment.failureCode,
+        amount: formatAmount(payment.amount),
+        refundedAmount: formatAmount(payment.refundedAmount),
+        paidAt: payment.paidAt?.toISOString() ?? null,
+        createdAt: payment.createdAt.toISOString(),
+        pendingRefund: pendingRefund
+          ? {
+              id: pendingRefund.id,
+              amount: formatAmount(pendingRefund.amount),
+              createdAt: pendingRefund.createdAt.toISOString(),
+            }
+          : null,
+        venue: main ? { id: main.venue.id, name: main.venue.name, date: main.venue.date.toISOString() } : null,
+        buyer: main ? { name: main.name, phone: main.phone, email: main.email } : null,
+        tickets: group.map(t => ({
+          id: t.id,
+          status: t.status,
+          zoneName: t.zoneName,
+          price: formatAmount(t.price),
+        })),
+      });
+    }
+    return issues;
+  }
+
+  private assertRefundSupported(): void {
+    if (!this.deps.provider.refundPayment) {
+      throw new PaymentError(
+        501,
+        'Платёжный провайдер не умеет возвращать деньги',
+        ErrorCodes.REFUND_NOT_AVAILABLE,
+      );
+    }
+  }
+
+  /** Phase one: called inside a transaction that already holds the payment row lock. */
+  private async reserveRefund(
+    tx: Prisma.TransactionClient,
+    paymentId: string,
+    amount: string,
+    ticketIds: string[],
+    actorId: string | null,
+  ): Promise<string> {
+    const inFlight = await tx.paymentRefund.findFirst({ where: { paymentId, status: 'PENDING' } });
+    if (inFlight) {
+      throw new PaymentError(
+        409,
+        'По этой оплате уже идёт возврат — дождитесь ответа банка',
+        ErrorCodes.REFUND_IN_PROGRESS,
+      );
+    }
+
+    const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const adding = new Prisma.Decimal(amount);
+    if (!adding.greaterThan(0)) {
+      throw new PaymentError(409, 'Нечего возвращать: сумма билетов равна нулю', ErrorCodes.REFUND_NOT_ALLOWED);
+    }
+    const next = new Prisma.Decimal(payment.refundedAmount).add(adding);
+    if (next.greaterThan(payment.amount)) {
+      throw new PaymentError(409, 'Сумма возврата больше остатка оплаты', ErrorCodes.REFUND_EXCEEDS_PAYMENT);
+    }
+
+    // refundedAmount includes the reservation, so a parallel refund sees the
+    // remaining balance already reduced; a failed refund gives it back.
+    await tx.payment.update({ where: { id: paymentId }, data: { refundedAmount: next } });
+    const refund = await tx.paymentRefund.create({
+      data: { paymentId, amount, ticketIds, partial: false, status: 'PENDING', actorId },
+    });
+    return refund.id;
+  }
+
+  /** Bank call, outside any transaction, then phase two. */
+  private async executeRefund(refundId: string): Promise<RefundResult> {
+    const refund = await this.deps.prisma.paymentRefund.findUniqueOrThrow({
+      where: { id: refundId },
+      include: { payment: true },
+    });
+    const providerPaymentId = refund.payment.providerPaymentId!;
+    const amount = formatAmount(refund.amount);
+
+    let result: { approvalCode: string | null; pmoResultCode: string | null };
+    try {
+      result = await this.deps.provider.refundPayment!(providerPaymentId, amount);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      if (err instanceof RefundDeclinedError) {
+        console.error(`[refund] bank declined refund ${refundId} of payment ${refund.paymentId}: ${detail}`);
+        await this.settleRefund(refundId, { outcome: 'FAILED', reason: detail });
+        throw new PaymentError(502, 'Банк отклонил возврат', ErrorCodes.REFUND_FAILED);
+      }
+      console.error(`[refund] unknown outcome of refund ${refundId} of payment ${refund.paymentId}: ${detail}`);
+      throw new PaymentError(
+        502,
+        'Банк не ответил. Возврат будет сверен с банком автоматически — не повторяйте его',
+        ErrorCodes.REFUND_PENDING,
+      );
+    }
+
+    return this.settleRefund(refundId, { outcome: 'SUCCEEDED', ...result });
+  }
+
+  /** Phase two. Idempotent: a refund that is no longer PENDING is returned as is. */
+  private async settleRefund(
+    refundId: string,
+    result:
+      | { outcome: 'SUCCEEDED'; approvalCode: string | null; pmoResultCode: string | null }
+      | { outcome: 'FAILED'; reason: string },
+  ): Promise<RefundResult> {
+    return this.deps.prisma.$transaction(async tx => {
+      const head = await tx.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
+      await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${head.paymentId} FOR UPDATE`;
+      const refund = await tx.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
+      const amount = formatAmount(refund.amount);
+
+      if (refund.status !== 'PENDING') {
+        return { amount, partial: refund.partial, ticketIds: refund.ticketIds };
       }
 
-      await tx.ticket.updateMany({
-        where: { id: { in: uniqueIds } },
-        data: { status: 'REFUNDED' },
-      });
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: { refundedAmount: next },
-      });
+      if (result.outcome === 'FAILED') {
+        const payment = await tx.payment.findUniqueOrThrow({ where: { id: refund.paymentId } });
+        await tx.payment.update({
+          where: { id: refund.paymentId },
+          data: { refundedAmount: new Prisma.Decimal(payment.refundedAmount).sub(refund.amount) },
+        });
+        await tx.paymentRefund.update({
+          where: { id: refundId },
+          data: { status: 'FAILED', failureReason: result.reason.slice(0, 500), resolvedAt: new Date() },
+        });
+        return { amount, partial: refund.partial, ticketIds: refund.ticketIds };
+      }
 
-      const orderTickets = await tx.ticket.findMany({
-        where: { OR: [{ id: checkoutId }, { groupId: checkoutId }] },
-        select: { status: true },
+      if (refund.ticketIds.length > 0) {
+        await tx.ticket.updateMany({
+          where: { id: { in: refund.ticketIds }, status: 'CONFIRMED' },
+          data: { status: 'REFUNDED' },
+        });
+      }
+      const payment = await tx.payment.findUniqueOrThrow({ where: { id: refund.paymentId } });
+      const remaining = await tx.ticket.count({
+        where: { OR: [{ id: payment.checkoutId }, { groupId: payment.checkoutId }], status: 'CONFIRMED' },
       });
-      const partial = orderTickets.some(t => t.status === 'CONFIRMED');
+      const partial = refund.ticketIds.length > 0 && remaining > 0;
 
-      await tx.paymentRefund.create({
+      await tx.paymentRefund.update({
+        where: { id: refundId },
         data: {
-          paymentId: payment.id,
-          amount: refundAmount,
-          ticketIds: uniqueIds,
-          approvalCode,
-          pmoResultCode,
+          status: 'SUCCEEDED',
+          approvalCode: result.approvalCode,
+          pmoResultCode: result.pmoResultCode,
           partial,
+          resolvedAt: new Date(),
         },
       });
-
-      return { amount: refundAmount, partial, ticketIds: uniqueIds };
-    }, { timeout: 20_000 });
+      return { amount, partial, ticketIds: refund.ticketIds };
+    });
   }
 
   private async getCheckoutTickets(checkoutId: string) {

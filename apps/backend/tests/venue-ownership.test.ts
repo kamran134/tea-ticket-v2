@@ -11,6 +11,7 @@ import {
   seedSuperAdmin,
   seedSystemRoles,
   TEST_ADMIN_PASSWORD,
+  futureEventDate,
 } from './helpers';
 
 const prisma = new PrismaClient();
@@ -42,7 +43,7 @@ async function createVenue(token: string, name: string) {
   const res = await request(app)
     .post('/api/venues')
     .set(auth(token))
-    .send({ name, date: '2026-12-01T19:00:00.000Z' })
+    .send({ name, date: futureEventDate().toISOString() })
     .expect(201);
   return res.body.data as { id: string; name: string; createdById: string };
 }
@@ -179,7 +180,7 @@ describe('Venue ownership', () => {
       data: {
         name: 'Orphan',
         slug: 'orphan-event',
-        date: new Date('2026-12-01T19:00:00Z'),
+        date: futureEventDate(),
         active: true,
       },
     });

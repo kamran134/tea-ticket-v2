@@ -5,7 +5,6 @@ process.env.PUBLIC_APP_URL = 'http://localhost:3001';
 process.env.PUBLIC_FRONTEND_URL = 'http://localhost:5173';
 process.env.MOCK_WEBHOOK_SECRET = 'test-mock-webhook-secret';
 process.env.BOOKING_TTL_SECONDS = '30';
-process.env.PAYMENT_TTL_SECONDS = '30';
 process.env.JWT_SECRET = 'test-jwt-secret';
 process.env.EMAIL_ENABLED = 'false';
 process.env.EMAIL_FROM = 'Bir Manat Band <no-reply@tea-ticket.com>';

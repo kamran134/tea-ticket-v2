@@ -30,6 +30,7 @@ interface MockSession {
 export class MockPaymentProvider implements PaymentProvider {
   readonly name = 'mock';
   readonly supportsWebhooks = true;
+  readonly sessionLifetimeMs = 10 * 60_000;
 
   private readonly sessions = new Map<string, MockSession>();
   private readonly tokenByPaymentId = new Map<string, string>();
@@ -250,6 +251,7 @@ export class MockPaymentProvider implements PaymentProvider {
       status: session.status,
       paidAt: session.paidAt,
       failureCode: session.failureCode,
+      refundedAmount: session.refundedAmount,
     };
   }
 }

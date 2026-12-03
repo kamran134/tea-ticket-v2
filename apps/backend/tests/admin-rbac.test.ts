@@ -12,6 +12,7 @@ import {
   seedSystemRoles,
   TEST_ADMIN_EMAIL,
   TEST_ADMIN_PASSWORD,
+  futureEventDate,
 } from './helpers';
 
 const prisma = new PrismaClient();
@@ -104,7 +105,7 @@ describe('Role access', () => {
     const created = await request(app)
       .post('/api/venues')
       .set(auth(token))
-      .send({ name: 'Nope', date: '2026-12-01T19:00:00.000Z' });
+      .send({ name: 'Nope', date: futureEventDate().toISOString() });
     expectError(created, 403, ErrorCodes.FORBIDDEN);
 
     const users = await request(app).get('/api/admin-users').set(auth(token));

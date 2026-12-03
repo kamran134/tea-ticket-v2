@@ -6,11 +6,23 @@ import type { Express } from 'express';
 import { signAdminToken } from '../src/middleware/auth';
 import { SYSTEM_ROLES } from '../src/services/permissions';
 import type { PaymentProvider } from '../src/services/payments/payment-provider';
+import { RefundDeclinedError } from '../src/services/payments/types';
 import type {
   CreatePaymentInput,
   CreatePaymentResult,
   ProviderPaymentState,
+  RefundPaymentResult,
 } from '../src/services/payments/types';
+import { sumAmounts } from '../src/services/payments/decimal';
+
+/**
+ * How FakeSyncProvider answers a refund:
+ * - approve: the bank executes it and says so;
+ * - decline: the bank definitely refuses (business error);
+ * - lost-after-execution: the bank executes it, but the answer never arrives;
+ * - lost-before-execution: the call dies before the bank does anything.
+ */
+export type FakeRefundOutcome = 'approve' | 'decline' | 'lost-after-execution' | 'lost-before-execution';
 
 export const TEST_WEBHOOK_SECRET = process.env.MOCK_WEBHOOK_SECRET ?? 'test-mock-webhook-secret';
 
@@ -23,11 +35,16 @@ export const TEST_WEBHOOK_SECRET = process.env.MOCK_WEBHOOK_SECRET ?? 'test-mock
 export class FakeSyncProvider implements PaymentProvider {
   readonly name = 'kapital-fake';
   readonly supportsWebhooks = false;
+  readonly sessionLifetimeMs = 10 * 60_000;
 
   /** Set by the test before a call that should trigger a status sync. */
   nextState: ProviderPaymentState | null = null;
   /** Incremented on every getPaymentStatus() call — used to assert throttling. */
   statusCallCount = 0;
+  refundOutcome: FakeRefundOutcome = 'approve';
+  refundCallCount = 0;
+  /** What the bank has actually returned, reported as ProviderPaymentState.refundedAmount. */
+  bankRefunded = '0.0000';
 
   private counter = 0;
 
@@ -45,8 +62,42 @@ export class FakeSyncProvider implements PaymentProvider {
     if (!this.nextState) {
       throw new Error('FakeSyncProvider.nextState was not set by the test');
     }
-    return Promise.resolve({ ...this.nextState, providerPaymentId });
+    return Promise.resolve({
+      ...this.nextState,
+      refundedAmount: this.nextState.refundedAmount ?? this.bankRefunded,
+      providerPaymentId,
+    });
   }
+
+  refundPayment(_providerPaymentId: string, amount: string): Promise<RefundPaymentResult> {
+    this.refundCallCount += 1;
+    switch (this.refundOutcome) {
+      case 'decline':
+        return Promise.reject(new RefundDeclinedError('Kapital declined the refund: 67 Invalid amount', '67'));
+      case 'lost-after-execution':
+        this.bankRefunded = sumAmounts([this.bankRefunded, amount]);
+        return Promise.reject(new Error('The operation was aborted due to timeout'));
+      case 'lost-before-execution':
+        return Promise.reject(new Error('fetch failed'));
+      default:
+        this.bankRefunded = sumAmounts([this.bankRefunded, amount]);
+        return Promise.resolve({ approvalCode: '963348', pmoResultCode: '1' });
+    }
+  }
+}
+
+/** A provider state for FakeSyncProvider.nextState; override what the test needs. */
+export function providerState(overrides: Partial<ProviderPaymentState> & { amount: string }): ProviderPaymentState {
+  return {
+    providerPaymentId: '',
+    orderId: '',
+    currency: 'AZN',
+    status: 'CREATED',
+    paidAt: null,
+    failureCode: null,
+    refundedAmount: null,
+    ...overrides,
+  };
 }
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
@@ -117,6 +168,14 @@ export async function seedSuperAdmin(prisma: PrismaClient): Promise<{ id: string
   });
 }
 
+/**
+ * An event date safely in the future. Fixtures used a fixed date that has since
+ * passed, after which registration answered 409 and half the suite failed.
+ */
+export function futureEventDate(daysAhead = 60): Date {
+  return new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
+}
+
 export async function seedVenueWithZone(prisma: PrismaClient): Promise<{
   venueId: string;
   zoneId: string;
@@ -125,7 +184,7 @@ export async function seedVenueWithZone(prisma: PrismaClient): Promise<{
     data: {
       name: 'Test Venue',
       slug: `test-${Date.now()}`,
-      date: new Date('2026-12-01T19:00:00Z'),
+      date: futureEventDate(),
       active: true,
     },
   });

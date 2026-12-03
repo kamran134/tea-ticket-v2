@@ -12,6 +12,7 @@ import type {
   TicketEmailDelivery,
   TicketEmailDeliveryStatus,
   TicketEvent,
+  TicketPaymentReview,
 } from '../types';
 import { formatPrice } from '../types';
 import { BackLink } from './BackLink';
@@ -47,6 +48,7 @@ async function reloadTicket(id: string): Promise<{
   currency: Currency;
   emailDelivery: TicketEmailDelivery | null;
   event: TicketEvent | null;
+  paymentReview?: TicketPaymentReview | null;
 }> {
   return api.getTicket(id);
 }
@@ -77,6 +79,7 @@ export function TicketView() {
   const [currency, setCurrency] = useState<Currency>('₼');
   const [emailDelivery, setEmailDelivery] = useState<TicketEmailDelivery | null>(null);
   const [event, setEvent] = useState<TicketEvent | null>(null);
+  const [paymentReview, setPaymentReview] = useState<TicketPaymentReview | null>(null);
   const [copied, setCopied] = useState(false);
   const [paying, setPaying] = useState(false);
   const [pollingPayment, setPollingPayment] = useState(false);
@@ -129,12 +132,14 @@ export function TicketView() {
     currency: Currency;
     emailDelivery?: TicketEmailDelivery | null;
     event?: TicketEvent | null;
+    paymentReview?: TicketPaymentReview | null;
   }) => {
     setTicket(data.ticket);
     setCurrency(data.currency);
     if (data.members) setMembers(data.members);
     setEmailDelivery(data.emailDelivery ?? null);
     setEvent(data.event ?? null);
+    setPaymentReview(data.paymentReview ?? null);
   }, []);
 
   const stopPolling = useCallback(() => {
@@ -165,7 +170,10 @@ export function TicketView() {
         if (TERMINAL_PAYMENT_STATUSES.has(status.status) && status.status !== 'SUCCEEDED') {
           stopPolling();
           if (status.status === 'REQUIRES_REVIEW') {
-            setPaymentMessage(t('ticket.paymentReview'));
+            setPaymentMessage(null);
+            applyTicketData(await reloadTicket(id));
+          } else if (status.status === 'CANCELLED') {
+            setPaymentMessage(t('ticket.paymentCancelled'));
           } else {
             setPaymentMessage(t('ticket.paymentFailed'));
           }
@@ -505,7 +513,7 @@ export function TicketView() {
           </div>
         )}
 
-          {ticket.status === 'BOOKED' && (
+          {ticket.status === 'BOOKED' && !paymentReview && (
           <div
             data-payment-status={pollingPayment ? 'PROCESSING' : holdExpired ? 'EXPIRED' : 'CREATED'}
             className={`rounded-2xl p-6 text-center space-y-4 border ${
@@ -557,7 +565,23 @@ export function TicketView() {
           </div>
         )}
 
-        {ticket.status === 'EXPIRED' && (
+        {paymentReview && !groupStillValid && (
+          <div
+            data-testid="payment-review"
+            data-refunded={paymentReview.refunded ? 'true' : 'false'}
+            className="bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center space-y-3"
+          >
+            <div className="text-4xl">{paymentReview.refunded ? '↩️' : '💳'}</div>
+            <h2 className="font-semibold text-amber-900">
+              {paymentReview.refunded ? t('ticket.reviewRefundedTitle') : t('ticket.reviewTitle')}
+            </h2>
+            <p className="text-sm text-amber-800">
+              {paymentReview.refunded ? t('ticket.reviewRefundedHint') : t('ticket.reviewHint')}
+            </p>
+          </div>
+        )}
+
+        {ticket.status === 'EXPIRED' && !paymentReview && (
           <div className="bg-gray-50 border border-gray-300 rounded-2xl p-6 text-center space-y-3">
             <div className="text-4xl">⌛</div>
             <h2 className="font-semibold text-gray-800">{t('ticket.holdExpired')}</h2>

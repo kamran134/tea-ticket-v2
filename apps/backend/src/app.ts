@@ -25,7 +25,7 @@ import { isTestMode } from './errors';
 import { requestIdMiddleware } from './middleware/requestId';
 import { createPaymentProvider, loadPaymentProviderConfig } from './services/payments/factory';
 import {
-  getPaymentHoldMs,
+  getBookingHoldMs,
   PaymentService,
 } from './services/payments/payment-service';
 import {
@@ -57,7 +57,7 @@ export function createApp(options?: {
     provider,
     publicAppUrl: providerConfig.publicAppUrl,
     webhookBaseUrl: providerConfig.webhookBaseUrl,
-    paymentHoldMs: getPaymentHoldMs(),
+    bookingHoldMs: getBookingHoldMs(),
   });
 
   const emailRuntime = createEmailRuntime(prisma, {

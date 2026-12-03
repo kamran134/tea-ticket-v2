@@ -29,7 +29,6 @@ jobs:
       TEST_MODE: 'true'
       PAYMENT_PROVIDER: mock
       BOOKING_TTL_SECONDS: '30'
-      PAYMENT_TTL_SECONDS: '30'
       MOCK_WEBHOOK_SECRET: test-mock-webhook-secret
       PUBLIC_APP_URL: http://localhost:3001
       PUBLIC_FRONTEND_URL: http://localhost:5173

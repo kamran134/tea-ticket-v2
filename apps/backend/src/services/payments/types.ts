@@ -29,8 +29,27 @@ export interface ProviderPaymentState {
   amount: string;
   currency: PaymentCurrency;
   status: ProviderPaymentStatus;
+  /** When the payment was captured (provider clock, ISO 8601); null until it succeeds. */
   paidAt: string | null;
   failureCode: string | null;
+  /**
+   * Sum of refunds the provider has actually executed (N.NNNN), or null if the
+   * provider cannot report it. Used to settle a refund whose outcome we never
+   * received (timeout, dropped connection).
+   */
+  refundedAmount: string | null;
+}
+
+/**
+ * The provider answered and definitely did not move the money (business error,
+ * decline code). Any other error from refundPayment() means the outcome is
+ * unknown: the bank may have executed the refund even though we got no answer.
+ */
+export class RefundDeclinedError extends Error {
+  constructor(message: string, readonly providerCode: string | null = null) {
+    super(message);
+    this.name = 'RefundDeclinedError';
+  }
 }
 
 export interface RefundPaymentResult {

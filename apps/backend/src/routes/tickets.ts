@@ -47,6 +47,24 @@ export const ticketsRouter = Router();
 
 const ACTIVE_TICKET_STATUSES: PrismaTicketStatus[] = ['BOOKED', 'PENDING', 'CONFIRMED'];
 
+/**
+ * A card payment for this checkout that took money but could not confirm the
+ * booking (paid after the hold ended, amount mismatch). The buyer must see that
+ * the money arrived, not a plain "booking expired" with no mention of it.
+ */
+async function getPaymentReview(checkoutId: string): Promise<{ amount: string; refunded: boolean } | null> {
+  const payment = await prisma.payment.findFirst({
+    where: { checkoutId, status: 'REQUIRES_REVIEW' },
+    orderBy: { createdAt: 'desc' },
+    select: { amount: true, refundedAmount: true },
+  });
+  if (!payment) return null;
+  return {
+    amount: payment.amount.toFixed(4),
+    refunded: payment.refundedAmount.greaterThanOrEqualTo(payment.amount),
+  };
+}
+
 async function getTicketEmailDelivery(checkoutId: string): Promise<{
   status: EmailJobStatus;
   recipient: string;
@@ -180,7 +198,10 @@ ticketsRouter.get('/group/:groupId', async (req, res) => {
       where: { id: mainTicket.venueId },
       select: { currency: true, name: true, slug: true, date: true },
     });
-    const emailDelivery = await getTicketEmailDelivery(req.params.groupId);
+    const [emailDelivery, paymentReview] = await Promise.all([
+      getTicketEmailDelivery(req.params.groupId),
+      getPaymentReview(req.params.groupId),
+    ]);
     return res.json({
       success: true,
       data: {
@@ -189,6 +210,7 @@ ticketsRouter.get('/group/:groupId', async (req, res) => {
         currency: venue?.currency ?? '₼',
         event: eventSummary(venue),
         emailDelivery,
+        paymentReview,
       },
     });
   } catch {
@@ -232,7 +254,10 @@ ticketsRouter.get('/:id', async (req, res) => {
       select: { currency: true, name: true, slug: true, date: true },
     });
     const checkoutId = ticket.groupId ?? ticket.id;
-    const emailDelivery = await getTicketEmailDelivery(checkoutId);
+    const [emailDelivery, paymentReview] = await Promise.all([
+      getTicketEmailDelivery(checkoutId),
+      getPaymentReview(checkoutId),
+    ]);
     return res.json({
       success: true,
       data: {
@@ -241,6 +266,7 @@ ticketsRouter.get('/:id', async (req, res) => {
         currency: venue?.currency ?? '₼',
         event: eventSummary(venue),
         emailDelivery,
+        paymentReview,
       },
     });
   } catch {
@@ -443,13 +469,28 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
 
       const totalPrice = ticketRows.reduce((sum, t) => sum + t.price, 0);
       const discount = ticketRows.reduce((sum, t) => sum + t.discountAmount, 0);
+
+      // Nothing to pay (100% promo code): there is no bank step, so the booking is
+      // confirmed right here. The gateway would accept a 0.00 order but never
+      // complete it, leaving the buyer with a booking that can only expire.
+      const free = ticketRows.every(t => t.price <= 0);
+      if (free) {
+        const checkoutId = groupId ?? mainTicket.id;
+        await tx.ticket.updateMany({
+          where: { OR: [{ id: mainTicket.id }, ...(groupId ? [{ groupId }] : [])] },
+          data: { status: 'CONFIRMED', confirmationSource: 'FREE', confirmedAt: now, expiresAt: null },
+        });
+        await enqueueTicketConfirmedEmail(tx, checkoutId, ticketRows);
+      }
+
       return {
         id: mainTicket.id,
         groupId,
         totalPrice,
         discount,
         promoCode: promo?.code ?? null,
-        expiresAt: expiresAt.toISOString(),
+        status: free ? ('CONFIRMED' as const) : ('BOOKED' as const),
+        expiresAt: free ? null : expiresAt.toISOString(),
       };
     });
 
@@ -457,7 +498,9 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
         ticketId: result.id,
         groupId: result.groupId,
         totalPrice: result.totalPrice,
+        status: result.status,
       });
+      if (result.status === 'CONFIRMED') kickEmailJobs();
       return res.status(201).json({ success: true, data: result });
   } catch (err) {
     if (err instanceof AppError) {
@@ -726,7 +769,7 @@ ticketsRouter.post('/:id/refund', requireAuth, requirePermission('tickets.refund
       return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Платежи не настроены');
     }
 
-    const result = await paymentService.refundTickets(uniqueIds);
+    const result = await paymentService.refundTickets(uniqueIds, actorOf(req).id);
     await recordAudit({
       action: AuditActions.TICKET_REFUND,
       actor: actorOf(req),

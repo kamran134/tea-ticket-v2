@@ -19,8 +19,10 @@ import type {
   PromoQuote,
   CreatePaymentResult,
   PaymentStatusResult,
+  PaymentIssue,
   TicketEmailDelivery,
   TicketEvent,
+  TicketPaymentReview,
   AdminRole,
   AdminUser,
   AuditLogPage,
@@ -303,6 +305,7 @@ export const api = {
     currency: Currency;
     emailDelivery: TicketEmailDelivery | null;
     event: TicketEvent | null;
+    paymentReview?: TicketPaymentReview | null;
   }> {
     return request(`/api/tickets/${encodeURIComponent(id)}`);
   },
@@ -313,6 +316,7 @@ export const api = {
     currency: Currency;
     emailDelivery: TicketEmailDelivery | null;
     event: TicketEvent | null;
+    paymentReview?: TicketPaymentReview | null;
   }> {
     return request(`/api/tickets/group/${encodeURIComponent(groupId)}`);
   },
@@ -382,9 +386,23 @@ export const api = {
     });
   },
 
-  async getPaymentStatus(paymentId: string, returnToken?: string): Promise<PaymentStatusResult> {
-    const params = returnToken ? `?token=${encodeURIComponent(returnToken)}` : '';
-    return request(`/api/payments/${encodeURIComponent(paymentId)}/status${params}`);
+  async getPaymentStatus(paymentId: string, returnToken: string): Promise<PaymentStatusResult> {
+    return request(
+      `/api/payments/${encodeURIComponent(paymentId)}/status?token=${encodeURIComponent(returnToken)}`,
+    );
+  },
+
+  async getPaymentIssues(): Promise<PaymentIssue[]> {
+    return request('/api/payments/issues', { headers: authHeaders() });
+  },
+
+  async refundReviewPayment(
+    paymentId: string,
+  ): Promise<{ amount: string; partial: boolean; ticketIds: string[] }> {
+    return request(`/api/payments/${encodeURIComponent(paymentId)}/refund`, {
+      method: 'POST',
+      headers: authHeaders(),
+    });
   },
 
   // Receipts are no longer plain static files — this hits the authenticated

@@ -57,7 +57,7 @@ export function RefundDialog({ tickets, currency, onClose, onRefunded }: RefundD
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={submitting ? undefined : onClose} />
-      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4" data-testid="refund-dialog">
         <h3 className="text-lg font-semibold text-gray-800">Возврат денег</h3>
         <p className="text-sm text-gray-600">
           Сумма вернётся на карту, которой оплатили заказ.
@@ -72,6 +72,7 @@ export function RefundDialog({ tickets, currency, onClose, onRefunded }: RefundD
                 className="mt-1"
                 checked={selected.has(t.id)}
                 onChange={() => toggle(t.id)}
+                data-testid={`refund-ticket-${t.id}`}
                 disabled={submitting || refundable.length === 1}
               />
               <span>
@@ -108,6 +109,7 @@ export function RefundDialog({ tickets, currency, onClose, onRefunded }: RefundD
           <button
             type="button"
             onClick={() => { void submit(); }}
+            data-testid="refund-submit"
             disabled={submitting || chosen.length === 0}
             className="px-4 py-2 text-sm text-white rounded-xl transition-colors font-semibold bg-red-600 hover:bg-red-700 disabled:opacity-50"
           >

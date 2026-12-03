@@ -5,7 +5,8 @@ function parsePositiveInt(raw: string | undefined): number | undefined {
   return parsed;
 }
 
-const DEFAULT_TTL_SECONDS = 900;
+/** A booking is held 10 minutes; starting a payment extends it (see PaymentService). */
+const DEFAULT_BOOKING_TTL_SECONDS = 600;
 
 function legacyHoldSeconds(): number | undefined {
   const seconds = parsePositiveInt(process.env.PAYMENT_HOLD_SECONDS);
@@ -15,24 +16,13 @@ function legacyHoldSeconds(): number | undefined {
   return undefined;
 }
 
-/** How long a BOOKED ticket is held before expiry. Default 900s (15 min). */
+/** How long a BOOKED ticket is held before expiry. Default 600s (10 min). */
 export function getBookingTtlSeconds(): number {
   return parsePositiveInt(process.env.BOOKING_TTL_SECONDS)
     ?? legacyHoldSeconds()
-    ?? DEFAULT_TTL_SECONDS;
-}
-
-/** How long a CREATED/PROCESSING payment session lives. Default 900s. */
-export function getPaymentTtlSeconds(): number {
-  return parsePositiveInt(process.env.PAYMENT_TTL_SECONDS)
-    ?? legacyHoldSeconds()
-    ?? DEFAULT_TTL_SECONDS;
+    ?? DEFAULT_BOOKING_TTL_SECONDS;
 }
 
 export function getBookingHoldMs(): number {
   return getBookingTtlSeconds() * 1000;
-}
-
-export function getPaymentHoldMs(): number {
-  return getPaymentTtlSeconds() * 1000;
 }

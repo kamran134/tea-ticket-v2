@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KapitalApiError, KapitalProvider, loadKapitalConfig } from '../src/services/payments/kapital-provider';
-import { describePmoResultCode, isPmoApproval } from '../src/services/payments/pmo-decline-codes';
+import { describePmoResultCode, isPmoApproval, isPmoPending } from '../src/services/payments/pmo-decline-codes';
 import type { PaymentProvider } from '../src/services/payments/payment-provider';
+import { RefundDeclinedError } from '../src/services/payments/types';
 import type { CreatePaymentInput } from '../src/services/payments/types';
 
 function fakeResponse(status: number, body: unknown): Response {
@@ -21,7 +22,7 @@ const baseInput: CreatePaymentInput = {
   webhookUrl: 'http://localhost:3000/api/webhooks/payments/kapital',
 };
 
-function newProvider() {
+function newProvider(timeOffset = '+00:00') {
   return new KapitalProvider({
     apiBaseUrl: 'https://txpgtst.kapitalbank.az/api',
     username: 'TerminalSys/kapital',
@@ -29,6 +30,7 @@ function newProvider() {
     orderType: 'Order_SMS',
     language: 'az',
     timeoutMs: 15000,
+    timeOffset,
   });
 }
 
@@ -123,7 +125,93 @@ describe('KapitalProvider', () => {
 
     expect(state.amount).toBe('12.5000');
     expect(state.status).toBe('SUCCEEDED');
-    expect(state.paidAt).toBe('2026-08-27T20:01:44+04:00');
+    // No transactions in the response: falls back to finishTime, read as UTC.
+    expect(state.paidAt).toBe('2026-08-27T20:01:44.000Z');
+  });
+
+  // Shapes below are taken from live test-gateway responses (orders 306566–306583).
+  it('takes paidAt from regTime of the last approved Purchase, in UTC — FullyPaid has no finishTime', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse(200, {
+        order: {
+          id: 306581, status: 'FullyPaid', amount: 15, currency: 'AZN',
+          createTime: '2026-12-03 01:22:14',
+          trans: [
+            { type: 'Purchase', regTime: '2026-12-03 01:24:02', amount: 15, pmoResultCode: '81' },
+            { type: 'Purchase', regTime: '2026-12-03 01:27:33', amount: 15, pmoResultCode: '1' },
+          ],
+        },
+      }),
+    );
+
+    const state = await newProvider().getPaymentStatus('306581');
+    expect(state.paidAt).toBe('2026-12-03T01:27:33.000Z');
+    expect(state.failureCode).toBeNull();
+    expect(state.refundedAmount).toBe('0.0000');
+  });
+
+  it('applies KAPITAL_TIME_OFFSET when the gateway clock is not UTC', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse(200, {
+        order: {
+          id: 1, status: 'FullyPaid', amount: 15, currency: 'AZN',
+          trans: [{ type: 'Purchase', regTime: '2026-12-03 05:27:33', amount: 15, pmoResultCode: '1' }],
+        },
+      }),
+    );
+
+    const state = await newProvider('+04:00').getPaymentStatus('1');
+    expect(state.paidAt).toBe('2026-12-03T01:27:33.000Z');
+  });
+
+  it('maps PartPaid (after a partial refund) to SUCCEEDED and sums approved refunds', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse(200, {
+        order: {
+          id: 306566, status: 'PartPaid', amount: 30, currency: 'AZN',
+          trans: [
+            { type: 'Purchase', regTime: '2026-12-03 00:40:10', amount: 30, pmoResultCode: '1' },
+            { type: 'Refund', regTime: '2026-12-03 01:02:00', amount: 15, pmoResultCode: '1' },
+            { type: 'Refund', regTime: '2026-12-03 01:03:00', amount: 15, pmoResultCode: '67' },
+          ],
+        },
+      }),
+    );
+
+    const state = await newProvider().getPaymentStatus('306566');
+    expect(state.status).toBe('SUCCEEDED');
+    expect(state.refundedAmount).toBe('15.0000');
+  });
+
+  it('gives a declined order no paidAt even when finishTime is set', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse(200, {
+        order: {
+          id: 306567, status: 'Declined', amount: 15, currency: 'AZN', finishTime: '2026-12-03 00:47:40',
+          trans: [{ type: 'Purchase', regTime: '2026-12-03 00:38:12', amount: 15, pmoResultCode: '81' }],
+        },
+      }),
+    );
+
+    const state = await newProvider().getPaymentStatus('306567');
+    expect(state.status).toBe('FAILED');
+    expect(state.paidAt).toBeNull();
+    expect(state.failureCode).toBe('pmo:81');
+  });
+
+  it('keeps errorDetails of an error response', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse(400, {
+        errorCode: 'PmoDecline',
+        errorDescription: 'Transaction declined by PMO',
+        errorDetails: { declineReason: 'SrcCardInvalid', pmoResultCode: '52', pmoDeclineDesc: 'Card not found', ridByPmo: 'x' },
+      }),
+    );
+
+    const err = await newProvider().getPaymentStatus('1').catch(e => e);
+    expect(err).toBeInstanceOf(KapitalApiError);
+    expect(err.errorDetails).toEqual({ declineReason: 'SrcCardInvalid', pmoResultCode: '52', pmoDeclineDesc: 'Card not found' });
+    expect(err.message).toContain('SrcCardInvalid');
   });
 
   it('throws KapitalApiError (not a generic success) on HTTP 400 with errorCode', async () => {
@@ -244,18 +332,45 @@ describe('KapitalProvider', () => {
     expect(url).not.toContain('password');
   });
 
-  it('treats a declined refund pmoResultCode as a bank error', async () => {
+  it('treats a declined refund pmoResultCode as a definite decline', async () => {
     fetchMock.mockResolvedValueOnce(
       fakeResponse(200, { tran: { pmoResultCode: '67' } }),
     );
 
     const provider = newProvider();
-    await expect(provider.refundPayment('265863', '10.0000')).rejects.toBeInstanceOf(KapitalApiError);
+    await expect(provider.refundPayment('265863', '10.0000')).rejects.toBeInstanceOf(RefundDeclinedError);
+  });
+
+  it('treats InvalidOrderState (refund of a completed order) as a definite decline', async () => {
+    fetchMock.mockResolvedValueOnce(
+      fakeResponse(400, { errorCode: 'InvalidOrderState', errorDescription: 'Order is completed' }),
+    );
+
+    await expect(newProvider().refundPayment('306577', '15.0000')).rejects.toBeInstanceOf(RefundDeclinedError);
+  });
+
+  it.each([
+    ['a timeout', () => Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))],
+    ['a 5xx', () => Promise.resolve(fakeResponse(500, { errorCode: 'ServiceError', errorDescription: 'boom' }))],
+    ['pmo 4 Postponed', () => Promise.resolve(fakeResponse(200, { tran: { pmoResultCode: '4' } }))],
+    ['an undocumented pmo code', () => Promise.resolve(fakeResponse(200, { tran: { pmoResultCode: '97' } }))],
+  ])('reports an unknown refund outcome (not a decline) on %s', async (_label, respond) => {
+    fetchMock.mockImplementationOnce(respond);
+
+    const err = await newProvider().refundPayment('306577', '15.0000').catch(e => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(RefundDeclinedError);
+  });
+
+  it('accepts pmo 96 Approved frictionless on a refund', async () => {
+    fetchMock.mockResolvedValueOnce(fakeResponse(200, { tran: { approvalCode: '1', pmoResultCode: '96' } }));
+
+    await expect(newProvider().refundPayment('306577', '15.0000')).resolves.toMatchObject({ pmoResultCode: '96' });
   });
 });
 
 describe('loadKapitalConfig', () => {
-  const keys = ['KAPITAL_API_BASE_URL', 'KAPITAL_USERNAME', 'KAPITAL_PASSWORD', 'KAPITAL_ORDER_TYPE', 'KAPITAL_LANGUAGE', 'KAPITAL_TIMEOUT_MS'] as const;
+  const keys = ['KAPITAL_API_BASE_URL', 'KAPITAL_USERNAME', 'KAPITAL_PASSWORD', 'KAPITAL_ORDER_TYPE', 'KAPITAL_LANGUAGE', 'KAPITAL_TIMEOUT_MS', 'KAPITAL_TIME_OFFSET'] as const;
   let saved: Record<string, string | undefined>;
 
   beforeEach(() => {
@@ -284,6 +399,19 @@ describe('loadKapitalConfig', () => {
     expect(cfg.orderType).toBe('Order_SMS');
     expect(cfg.language).toBe('az');
     expect(cfg.timeoutMs).toBe(15000);
+    expect(cfg.timeOffset).toBe('+00:00');
+  });
+
+  it('accepts a valid KAPITAL_TIME_OFFSET and rejects garbage', () => {
+    process.env.KAPITAL_API_BASE_URL = 'https://txpgtst.kapitalbank.az/api';
+    process.env.KAPITAL_USERNAME = 'u';
+    process.env.KAPITAL_PASSWORD = 'p';
+
+    process.env.KAPITAL_TIME_OFFSET = '+04:00';
+    expect(loadKapitalConfig().timeOffset).toBe('+04:00');
+
+    process.env.KAPITAL_TIME_OFFSET = 'Asia/Baku';
+    expect(() => loadKapitalConfig()).toThrow(/KAPITAL_TIME_OFFSET/);
   });
 });
 
@@ -298,11 +426,19 @@ describe('pmo-decline-codes', () => {
     expect(describePmoResultCode('999')).toBeNull();
   });
 
-  it('isPmoApproval covers 0/1/2/3 and nothing else', () => {
+  it('isPmoPending is only 4 Postponed', () => {
+    expect(isPmoPending('4')).toBe(true);
+    expect(isPmoPending('1')).toBe(false);
+    expect(isPmoPending('81')).toBe(false);
+  });
+
+  it('isPmoApproval covers 0/1/2/3/96 and nothing else', () => {
     expect(isPmoApproval('0')).toBe(true);
     expect(isPmoApproval('1')).toBe(true);
     expect(isPmoApproval('2')).toBe(true);
     expect(isPmoApproval('3')).toBe(true);
+    expect(isPmoApproval('96')).toBe(true);
+    expect(isPmoApproval('4')).toBe(false);
     expect(isPmoApproval('51')).toBe(false);
   });
 });

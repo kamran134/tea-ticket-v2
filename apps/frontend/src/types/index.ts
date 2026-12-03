@@ -143,6 +143,13 @@ export interface Ticket {
   emailDelivery?: TicketEmailDelivery | null;
 }
 
+/** A card payment that took money but could not confirm the booking. */
+export interface TicketPaymentReview {
+  amount: string;
+  /** The whole amount is back on the card. */
+  refunded: boolean;
+}
+
 /** The event a ticket belongs to, returned alongside the public ticket. */
 export interface TicketEvent {
   name: string;
@@ -175,7 +182,25 @@ export interface RegisterResult {
   totalPrice: number;
   discount?: number;
   promoCode?: string | null;
-  expiresAt?: string;
+  /** CONFIRMED when the total was 0 (100% promo): no payment step. */
+  status?: 'BOOKED' | 'CONFIRMED';
+  expiresAt?: string | null;
+}
+
+/** A payment the organiser must act on (see GET /api/payments/issues). */
+export interface PaymentIssue {
+  paymentId: string;
+  providerPaymentId: string | null;
+  status: string;
+  failureCode: string | null;
+  amount: string;
+  refundedAmount: string;
+  paidAt: string | null;
+  createdAt: string;
+  pendingRefund: { id: string; amount: string; createdAt: string } | null;
+  venue: { id: string; name: string; date: string } | null;
+  buyer: { name: string; phone: string; email: string | null } | null;
+  tickets: Array<{ id: string; status: TicketStatus; zoneName: string | null; price: string }>;
 }
 
 export type PromoDiscountType = 'PERCENT' | 'FIXED';

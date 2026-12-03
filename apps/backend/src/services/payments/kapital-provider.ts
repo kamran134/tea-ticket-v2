@@ -1,5 +1,6 @@
 import type { PaymentProvider } from './payment-provider';
-import { assertAmountFormat, assertCurrency, formatAmount } from './decimal';
+import { assertAmountFormat, assertCurrency, formatAmount, sumAmounts } from './decimal';
+import { RefundDeclinedError } from './types';
 import type {
   CreatePaymentInput,
   CreatePaymentResult,
@@ -7,7 +8,7 @@ import type {
   ProviderPaymentStatus,
   RefundPaymentResult,
 } from './types';
-import { describePmoResultCode, isPmoApproval } from './pmo-decline-codes';
+import { describePmoResultCode, isPmoApproval, isPmoPending } from './pmo-decline-codes';
 
 /**
  * Adapter for Kapital Bank's TXPG e-commerce gateway (Birbank retail brand).
@@ -30,6 +31,19 @@ export interface KapitalConfig {
   orderType: KapitalOrderType;
   language: string;
   timeoutMs: number;
+  /**
+   * UTC offset of the gateway's timestamps (createTime, regTime, finishTime), which
+   * carry no zone. The test gateway answers in UTC; kept configurable in case the
+   * production gateway turns out to use Baku time.
+   */
+  timeOffset: string;
+}
+
+/** Subset of the documented `errorDetails` object of an error response. */
+export interface KapitalErrorDetails {
+  declineReason?: string;
+  pmoResultCode?: string;
+  pmoDeclineDesc?: string;
 }
 
 export class KapitalApiError extends Error {
@@ -37,8 +51,10 @@ export class KapitalApiError extends Error {
     readonly errorCode: string,
     readonly errorDescription: string,
     readonly httpStatus: number,
+    readonly errorDetails: KapitalErrorDetails | null = null,
   ) {
-    super(`Kapital API error ${errorCode} (HTTP ${httpStatus}): ${errorDescription}`);
+    const reason = errorDetails?.declineReason ? ` [${errorDetails.declineReason}]` : '';
+    super(`Kapital API error ${errorCode} (HTTP ${httpStatus}): ${errorDescription}${reason}`);
     this.name = 'KapitalApiError';
   }
 }
@@ -57,6 +73,9 @@ interface KapitalOrderTran {
   pmoResultCode?: string;
   type?: string;
   description?: string;
+  regTime?: string;
+  amount?: number | string;
+  isReversal?: boolean;
 }
 
 interface KapitalOrderDetailResponse {
@@ -74,6 +93,7 @@ interface KapitalOrderDetailResponse {
 interface KapitalErrorBody {
   errorCode?: string;
   errorDescription?: string;
+  errorDetails?: KapitalErrorDetails;
 }
 
 interface KapitalExecTranResponse {
@@ -86,6 +106,9 @@ interface KapitalExecTranResponse {
 export class KapitalProvider implements PaymentProvider {
   readonly name = 'kapital';
   readonly supportsWebhooks = false;
+  // The gateway closes the hosted page 10 minutes after the order is created
+  // (consumerTo = 600 s; observed: abandoned orders turn Expired after 10 min).
+  readonly sessionLifetimeMs = 10 * 60_000;
 
   private readonly authHeader: string;
 
@@ -133,15 +156,17 @@ export class KapitalProvider implements PaymentProvider {
 
     const order = json.order;
     assertCurrency(order.currency);
+    const status = this.mapStatus(order.status);
 
     return {
       providerPaymentId: String(order.id),
       orderId: '', // Kapital doesn't store our order id — matched by providerPaymentId only.
       amount: formatAmount(order.amount),
       currency: 'AZN',
-      status: this.mapStatus(order.status),
-      paidAt: this.bakuTimeToIso(order.finishTime ?? null),
-      failureCode: this.extractFailureCode(order),
+      status,
+      paidAt: status === 'SUCCEEDED' ? this.extractPaidAt(order) : null,
+      failureCode: status === 'SUCCEEDED' ? null : this.extractFailureCode(order),
+      refundedAmount: this.sumApprovedRefunds(order),
     };
   }
 
@@ -169,30 +194,40 @@ export class KapitalProvider implements PaymentProvider {
   async refundPayment(providerPaymentId: string, amount: string): Promise<RefundPaymentResult> {
     assertAmountFormat(amount);
 
-    const json = await this.request<KapitalExecTranResponse>(
-      'POST',
-      `/order/${encodeURIComponent(providerPaymentId)}/exec-tran`,
-      {
-        tran: {
-          phase: 'Single',
-          type: 'Refund',
-          amount,
-        },
-      },
-    );
+    let json: KapitalExecTranResponse;
+    try {
+      json = await this.request<KapitalExecTranResponse>(
+        'POST',
+        `/order/${encodeURIComponent(providerPaymentId)}/exec-tran`,
+        { tran: { phase: 'Single', type: 'Refund', amount } },
+      );
+    } catch (err) {
+      // A business error (4xx with errorCode, e.g. InvalidOrderState, PmoDecline) is
+      // the bank's definite "no". Timeouts, network failures and 5xx leave the outcome
+      // unknown and are rethrown as-is so the caller keeps the refund pending.
+      if (
+        err instanceof KapitalApiError &&
+        err.httpStatus >= 400 &&
+        err.httpStatus < 500 &&
+        !(err.errorDetails?.pmoResultCode && isPmoPending(err.errorDetails.pmoResultCode))
+      ) {
+        throw new RefundDeclinedError(err.message, err.errorDetails?.pmoResultCode ?? err.errorCode);
+      }
+      throw err;
+    }
 
     const tran = json.tran;
     const code = tran?.pmoResultCode;
-    // A known decline means the bank did not move the money. A missing code on
-    // HTTP 200 (no errorCode — request() already rejected those) is still a
-    // completed call: rejecting it here would let the operator retry and refund
+    // A missing code on HTTP 200 (no errorCode — request() already rejected those) is
+    // still a completed call: rejecting it here would let the operator retry and refund
     // twice. '2' Approved Partial is the expected code for a partial amount.
     if (code && !isPmoApproval(code)) {
-      const description = describePmoResultCode(code) ?? code;
-      throw new KapitalApiError(code, description, 200);
-    }
-    if (code && describePmoResultCode(code) === null) {
-      console.warn(`[kapital] undocumented pmoResultCode on refund of order ${providerPaymentId}: ${code}`);
+      const description = describePmoResultCode(code);
+      if (isPmoPending(code) || description === null) {
+        // Postponed or undocumented: the money may still move — not a decline.
+        throw new Error(`Kapital refund of order ${providerPaymentId} has unknown outcome, pmoResultCode ${code}`);
+      }
+      throw new RefundDeclinedError(`Kapital declined the refund: ${code} ${description}`, code);
     }
 
     return {
@@ -229,11 +264,12 @@ export class KapitalProvider implements PaymentProvider {
         return 'CREATED';
       case 'FullyPaid':
       case 'Closed': // order closed after payment
+      case 'PartPaid':
       case 'Refunded':
-        // Refunded means the accounted refund equals the payment. A partial
-        // refund leaves the order FullyPaid. Either way our payment row stays
-        // SUCCEEDED: invalidated tickets are Ticket.status REFUNDED, and a later
-        // poll must not reopen or cancel the payment.
+        // A partial refund turns the order PartPaid (observed on the test gateway),
+        // a full one Refunded. Either way the customer did pay, so our payment row
+        // stays SUCCEEDED: invalidated tickets are Ticket.status REFUNDED, and a
+        // later poll must not reopen or cancel the payment.
         return 'SUCCEEDED';
       case 'Declined':
       case 'Rejected':
@@ -258,14 +294,38 @@ export class KapitalProvider implements PaymentProvider {
   }
 
   /**
-   * order.finishTime / createTime come back as "YYYY-MM-DD HH:mm:ss" with no timezone.
-   * Assumed to be Asia/Baku (UTC+4) — unconfirmed with the bank, see TZ §A10 open question 3.
+   * The gateway's timestamps look like "YYYY-MM-DD HH:mm:ss" with no zone. The test
+   * gateway answers in UTC (verified against wall-clock payments); the offset is
+   * configurable via KAPITAL_TIME_OFFSET.
    */
-  private bakuTimeToIso(value: string | null): string | null {
+  private gatewayTimeToIso(value: string | null | undefined): string | null {
     if (!value) return null;
     const match = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/.exec(value);
     if (!match) return null;
-    return `${match[1]}T${match[2]}+04:00`;
+    const parsed = new Date(`${match[1]}T${match[2]}${this.config.timeOffset}`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+
+  /**
+   * When the money was captured: regTime of the last approved Purchase. A FullyPaid
+   * order has no finishTime at all, so falling back to "now" would record the time of
+   * our poll — which can be minutes after a payment made inside the booking hold.
+   */
+  private extractPaidAt(order: KapitalOrderDetailResponse['order']): string | null {
+    const purchases = (order.trans ?? []).filter(
+      t => t.type === 'Purchase' && !t.isReversal && t.pmoResultCode !== undefined && isPmoApproval(t.pmoResultCode),
+    );
+    const last = purchases[purchases.length - 1];
+    return this.gatewayTimeToIso(last?.regTime) ?? this.gatewayTimeToIso(order.finishTime);
+  }
+
+  /** Sum of approved Refund transactions — what the bank has actually returned. */
+  private sumApprovedRefunds(order: KapitalOrderDetailResponse['order']): string {
+    const approved = (order.trans ?? []).filter(
+      t => t.type === 'Refund' && !t.isReversal && t.amount !== undefined
+        && t.pmoResultCode !== undefined && isPmoApproval(t.pmoResultCode),
+    );
+    return sumAmounts(approved.map(t => t.amount as number | string));
   }
 
   /**
@@ -314,7 +374,12 @@ export class KapitalProvider implements PaymentProvider {
     // errorCode is checked before res.ok: Kapital returns business errors as both
     // HTTP 400 (e.g. bad credentials, bad currency) and HTTP 404 (e.g. unknown order id).
     if (errorBody?.errorCode) {
-      throw new KapitalApiError(errorBody.errorCode, errorBody.errorDescription ?? '', res.status);
+      throw new KapitalApiError(
+        errorBody.errorCode,
+        errorBody.errorDescription ?? '',
+        res.status,
+        pickErrorDetails(errorBody.errorDetails),
+      );
     }
     if (!res.ok) {
       throw new KapitalApiError('HttpError', `HTTP ${res.status}`, res.status);
@@ -344,6 +409,11 @@ export function loadKapitalConfig(): KapitalConfig {
   const timeoutParsed = timeoutRaw ? Number.parseInt(timeoutRaw, 10) : NaN;
   const timeoutMs = Number.isFinite(timeoutParsed) && timeoutParsed > 0 ? timeoutParsed : 15000;
 
+  const timeOffset = process.env.KAPITAL_TIME_OFFSET?.trim() || '+00:00';
+  if (!/^[+-]\d{2}:\d{2}$/.test(timeOffset)) {
+    throw new Error(`KAPITAL_TIME_OFFSET must look like +00:00 or +04:00, got: ${timeOffset}`);
+  }
+
   return {
     apiBaseUrl,
     username,
@@ -351,5 +421,16 @@ export function loadKapitalConfig(): KapitalConfig {
     orderType: orderTypeRaw,
     language: process.env.KAPITAL_LANGUAGE ?? 'az',
     timeoutMs,
+    timeOffset,
   };
+}
+
+/** Keep only the documented, non-secret fields of errorDetails for logs and errors. */
+function pickErrorDetails(details: KapitalErrorDetails | undefined): KapitalErrorDetails | null {
+  if (!details || typeof details !== 'object') return null;
+  const picked: KapitalErrorDetails = {};
+  if (typeof details.declineReason === 'string') picked.declineReason = details.declineReason;
+  if (typeof details.pmoResultCode === 'string') picked.pmoResultCode = details.pmoResultCode;
+  if (typeof details.pmoDeclineDesc === 'string') picked.pmoDeclineDesc = details.pmoDeclineDesc;
+  return Object.keys(picked).length > 0 ? picked : null;
 }

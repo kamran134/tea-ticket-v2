@@ -256,7 +256,8 @@
 
 .dark .app-bg .text-yellow-900,
 .dark .app-bg .text-yellow-800,
-.dark .app-bg .text-amber-900 {
+.dark .app-bg .text-amber-900,
+.dark .app-bg .text-amber-800 {
   color: #fde68a;
 }
 

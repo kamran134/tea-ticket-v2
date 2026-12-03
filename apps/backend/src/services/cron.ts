@@ -1,12 +1,8 @@
 import cron from 'node-cron';
 import { PrismaClient } from '@prisma/client';
 import { createPaymentProvider, loadPaymentProviderConfig } from './payments/factory';
-import { getPaymentHoldMs, PaymentService } from './payments/payment-service';
-import {
-  expireStaleBookings,
-  expireStalePayments,
-  getExpiryCronExpression,
-} from './booking-expiry';
+import { getBookingHoldMs, PaymentService } from './payments/payment-service';
+import { getExpiryCronExpression } from './booking-expiry';
 import {
   createEmailRuntime,
   type EmailJobProcessor,
@@ -45,26 +41,39 @@ export function startCronJobs(options?: {
         provider,
         publicAppUrl: config.publicAppUrl,
         webhookBaseUrl: config.webhookBaseUrl,
-        paymentHoldMs: getPaymentHoldMs(),
+        bookingHoldMs: getBookingHoldMs(),
       });
     })();
   const emailJobProcessor =
     options?.emailJobProcessor ?? createEmailRuntime(prisma).processor;
 
+  // Expiry polls the bank once more for sessions that are about to expire, so a
+  // payment made in the last seconds of the hold confirms instead of losing the race.
   const expiryCron = getExpiryCronExpression();
   cron.schedule(expiryCron, () => {
-    void expireStaleBookings(prisma).then(count => {
-      if (count > 0) console.log(`[cron] expired ${count} bookings`);
-    });
-    void expireStalePayments(prisma).then(count => {
-      if (count > 0) console.log(`[cron] expired ${count} payments`);
-    });
+    void runExpiryJobs(paymentService)
+      .then(({ expiredBookings, expiredPayments }) => {
+        if (expiredBookings > 0) console.log(`[cron] expired ${expiredBookings} bookings`);
+        if (expiredPayments > 0) console.log(`[cron] expired ${expiredPayments} payments`);
+      })
+      .catch(err => console.error('[cron] expiry failed:', err));
   });
 
-  cron.schedule('*/10 * * * *', () => {
-    void paymentService.reconcilePendingPayments().then(count => {
-      if (count > 0) console.log(`[cron] reconciled ${count} payments`);
-    });
+  // Every minute: the webhook-less gateway is only ever polled, and a buyer who
+  // paid but never came back to the site waits for this job for their ticket.
+  cron.schedule('* * * * *', () => {
+    void paymentService
+      .reconcilePendingPayments()
+      .then(count => {
+        if (count > 0) console.log(`[cron] reconciled ${count} payments`);
+      })
+      .catch(err => console.error('[cron] payment reconcile failed:', err));
+    void paymentService
+      .reconcilePendingRefunds()
+      .then(count => {
+        if (count > 0) console.log(`[cron] settled ${count} pending refunds`);
+      })
+      .catch(err => console.error('[cron] refund reconcile failed:', err));
   });
 
   // Fallback for EmailJob outbox (primary kick is after payment webhook response)
@@ -81,7 +90,5 @@ export async function runExpiryJobs(paymentService: PaymentService): Promise<{
   expiredBookings: number;
   expiredPayments: number;
 }> {
-  const expiredBookings = await paymentService.expireStaleBookings();
-  const expiredPayments = await paymentService.expireStalePayments();
-  return { expiredBookings, expiredPayments };
+  return paymentService.runExpiry();
 }

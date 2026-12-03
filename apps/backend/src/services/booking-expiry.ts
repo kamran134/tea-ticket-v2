@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { ACTIVE_PAYMENT_STATUSES } from './payments/types';
+import { getBookingTtlSeconds } from './ttl';
 
 /** Переводит просроченные BOOKED-брони в EXPIRED. Место снова продаётся,
  *  потому что unique по seatId действует только на BOOKED/PENDING/CONFIRMED. */
@@ -36,13 +37,13 @@ export async function expireStalePayments(prisma: PrismaClient): Promise<number>
   return result.count;
 }
 
+/** Holds shorter than this exist only in tests; they need a finer expiry tick. */
+const SHORT_HOLD_SECONDS = 120;
+
+/**
+ * Every minute in production. Each run also polls the bank for payments whose hold
+ * is due, so a 5-second tick is reserved for test setups with very short holds.
+ */
 export function getExpiryCronExpression(): string {
-  if (
-    process.env.PAYMENT_HOLD_SECONDS ||
-    process.env.BOOKING_TTL_SECONDS ||
-    process.env.PAYMENT_TTL_SECONDS
-  ) {
-    return '*/5 * * * * *';
-  }
-  return '0 * * * * *';
+  return getBookingTtlSeconds() < SHORT_HOLD_SECONDS ? '*/5 * * * * *' : '0 * * * * *';
 }

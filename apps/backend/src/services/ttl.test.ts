@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getBookingTtlSeconds, getPaymentTtlSeconds } from './ttl';
+import { getBookingTtlSeconds } from './ttl';
 
 describe('TTL config', () => {
-  const keys = ['BOOKING_TTL_SECONDS', 'PAYMENT_TTL_SECONDS', 'PAYMENT_HOLD_SECONDS', 'PAYMENT_HOLD_MINUTES'];
+  const keys = ['BOOKING_TTL_SECONDS', 'PAYMENT_HOLD_SECONDS', 'PAYMENT_HOLD_MINUTES'];
   const saved: Record<string, string | undefined> = {};
 
   afterEach(() => {
@@ -12,22 +12,20 @@ describe('TTL config', () => {
     }
   });
 
-  it('defaults to 900 seconds', () => {
+  it('holds a booking for 10 minutes by default', () => {
     for (const key of keys) {
       saved[key] = process.env[key];
       delete process.env[key];
     }
-    expect(getBookingTtlSeconds()).toBe(900);
-    expect(getPaymentTtlSeconds()).toBe(900);
+    expect(getBookingTtlSeconds()).toBe(600);
   });
 
-  it('reads BOOKING_TTL_SECONDS and PAYMENT_TTL_SECONDS independently', () => {
+  it('BOOKING_TTL_SECONDS wins over the legacy PAYMENT_HOLD_* knobs', () => {
     for (const key of keys) saved[key] = process.env[key];
     process.env.BOOKING_TTL_SECONDS = '30';
-    process.env.PAYMENT_TTL_SECONDS = '45';
-    delete process.env.PAYMENT_HOLD_SECONDS;
-    delete process.env.PAYMENT_HOLD_MINUTES;
+    process.env.PAYMENT_HOLD_MINUTES = '15';
     expect(getBookingTtlSeconds()).toBe(30);
-    expect(getPaymentTtlSeconds()).toBe(45);
+    delete process.env.BOOKING_TTL_SECONDS;
+    expect(getBookingTtlSeconds()).toBe(900);
   });
 });

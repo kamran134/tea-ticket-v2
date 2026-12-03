@@ -29,6 +29,18 @@ enum PaymentStatus {
 enum ConfirmationSource {
   PAYMENT
   MANUAL
+  // Checkout total was 0 (100% promo code): confirmed without a bank order.
+  FREE
+}
+
+// A refund is PENDING from the moment the amount is reserved until the bank's
+// answer is known. A timeout or dropped connection leaves it PENDING: the bank
+// may have executed it, so it blocks further refunds of the payment until the
+// reconcile job compares it with the bank's own refund transactions.
+enum PaymentRefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
 }
 
 enum ZoneType {
@@ -299,11 +311,15 @@ model PaymentRefund {
   pmoResultCode String?
   // True when other tickets of the same checkout stay CONFIRMED.
   partial       Boolean
+  status        PaymentRefundStatus @default(SUCCEEDED)
+  failureReason String?
+  resolvedAt    DateTime?
   actorId       String?
-  createdAt     DateTime @default(now())
-  payment       Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  createdAt     DateTime            @default(now())
+  payment       Payment             @relation(fields: [paymentId], references: [id], onDelete: Cascade)
 
   @@index([paymentId])
+  @@index([status])
 }
 
 model PaymentWebhookEvent {
