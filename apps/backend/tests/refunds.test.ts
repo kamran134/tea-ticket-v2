@@ -419,6 +419,16 @@ describe('deleting paid tickets', () => {
     expect(res.body.error.code).toBe('TICKET_PAID');
   });
 
+  it('flags card-paid tickets in the admin list until they are refunded', async () => {
+    const { ticketIds } = await paidGroup(10);
+    await refund(ticketIds[0], [ticketIds[0]]).expect(200);
+
+    const list = await request(app).get('/api/tickets').set('Authorization', `Bearer ${adminToken}`).expect(200);
+    const flag = (id: string) => list.body.data.find((t: { id: string }) => t.id === id)?.cardMoneyHeld;
+    expect(flag(ticketIds[0])).toBe(false);
+    expect(flag(ticketIds[1])).toBe(true);
+  });
+
   it('still deletes an unpaid booking', async () => {
     const { venueId, zoneId } = await seedVenueWithZone(prisma);
     const registered = await request(app)

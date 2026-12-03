@@ -141,6 +141,8 @@ export interface Ticket {
   seatNumber?: number | null;
   tableNumber?: number | null;
   emailDelivery?: TicketEmailDelivery | null;
+  /** Card money for this ticket's order is not fully refunded (or a bank page is open): delete is refused. */
+  cardMoneyHeld?: boolean;
 }
 
 /** A card payment that took money but could not confirm the booking. */

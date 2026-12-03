@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 import type { Venue, Ticket, TicketStatus, TicketEmailDeliveryStatus, PermissionCode } from '../types';
 import { formatPrice } from '../types';
 import { toast } from '../services/toast';
@@ -33,7 +33,14 @@ import { RefundDialog } from './admin/RefundDialog';
 import { PaymentIssuesPanel } from './admin/PaymentIssuesPanel';
 import { PickerInput } from './PickerInput';
 
-type PendingConfirm = { title: string; message: string; onConfirm: () => void };
+type PendingConfirm = {
+  title: string;
+  message: string;
+  onConfirm: () => void;
+  confirmLabel?: string;
+  cancelLabel?: string | null;
+  danger?: boolean;
+};
 
 type Tab = 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit';
 
@@ -454,7 +461,38 @@ export function ManagePanel() {
 
   // --- Ticket handlers ---
 
+  // A card-paid ticket can't be deleted until its money is returned (the server
+  // refuses with TICKET_PAID) — say so up front and offer the refund instead.
+  const explainCardPaidTicket = (ticket: Ticket) => {
+    const canRefundThis = canRefundTickets && refundableTickets([ticket]).length > 0;
+    if (ticket.status === 'CONFIRMED') {
+      setPendingConfirm({
+        title: 'Билет оплачен картой',
+        message: canRefundThis
+          ? `Билет «${ticket.name}» куплен картой — удалить его можно только после возврата денег. Сначала оформите возврат.`
+          : `Билет «${ticket.name}» куплен картой — удалить его можно только после возврата денег.`,
+        confirmLabel: canRefundThis ? 'Вернуть деньги' : 'Понятно',
+        cancelLabel: canRefundThis ? 'Закрыть' : null,
+        danger: false,
+        onConfirm: () => { if (canRefundThis) setRefundTickets([ticket]); },
+      });
+      return;
+    }
+    setPendingConfirm({
+      title: 'Идёт оплата картой',
+      message: `По билету «${ticket.name}» открыта страница оплаты банка. Удалить его можно после того, как оплата завершится или истечёт.`,
+      confirmLabel: 'Понятно',
+      cancelLabel: null,
+      danger: false,
+      onConfirm: () => {},
+    });
+  };
+
   const deleteTicket = (ticket: Ticket) => {
+    if (ticket.cardMoneyHeld) {
+      explainCardPaidTicket(ticket);
+      return;
+    }
     const isGroup = Boolean(ticket.groupId);
     requestConfirm(
       'Удалить билет?',
@@ -467,6 +505,12 @@ export function ManagePanel() {
           setAllTickets(ts => ts.filter(t => t.id !== ticket.id));
           toast.success('Билет удалён');
         } catch (err) {
+          if (err instanceof ApiError && err.code === 'TICKET_PAID') {
+            // Paid while the list was open: remember it and explain in place.
+            setAllTickets(ts => ts.map(t => (t.id === ticket.id ? { ...t, cardMoneyHeld: true } : t)));
+            explainCardPaidTicket(ticket);
+            return;
+          }
           toast.error(errMsg(err));
         }
       },
@@ -1028,6 +1072,7 @@ export function ManagePanel() {
                         {canDeleteTickets && (
                         <button
                           onClick={() => deleteTicket(t)}
+                          data-testid={`ticket-delete-${t.id}`}
                           className="px-3 py-2 text-gray-400 hover:text-red-600 transition-colors text-sm rounded-xl hover:bg-red-50"
                           title="Удалить"
                         >
@@ -1116,6 +1161,7 @@ export function ManagePanel() {
                               {canDeleteTickets && (
                               <button
                                 onClick={() => deleteTicket(t)}
+                          data-testid={`ticket-delete-${t.id}`}
                                 className="px-2 py-1 text-gray-400 hover:text-red-600 transition-colors text-xs rounded-lg hover:bg-red-50"
                                 title="Удалить"
                               >
@@ -1232,6 +1278,9 @@ export function ManagePanel() {
         <ConfirmDialog
           title={pendingConfirm.title}
           message={pendingConfirm.message}
+          confirmLabel={pendingConfirm.confirmLabel}
+          cancelLabel={pendingConfirm.cancelLabel}
+          danger={pendingConfirm.danger}
           onConfirm={() => { pendingConfirm.onConfirm(); setPendingConfirm(null); }}
           onCancel={() => setPendingConfirm(null)}
         />
