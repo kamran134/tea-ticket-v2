@@ -50,7 +50,8 @@ services:
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:3001}
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-http://localhost:5173}
       PAYMENT_WEBHOOK_BASE_URL: ${PAYMENT_WEBHOOK_BASE_URL:-http://backend:3000}
-      MOCK_WEBHOOK_SECRET: ${MOCK_WEBHOOK_SECRET:-dev-mock-webhook-secret}
+      # Only for PAYMENT_PROVIDER=mock, which also requires TEST_MODE=true.
+      MOCK_WEBHOOK_SECRET: ${MOCK_WEBHOOK_SECRET:-}
       KAPITAL_API_BASE_URL: ${KAPITAL_API_BASE_URL:-https://txpgtst.kapitalbank.az/api}
       KAPITAL_USERNAME: ${KAPITAL_USERNAME:-TerminalSys/kapital}
       KAPITAL_PASSWORD: ${KAPITAL_PASSWORD:-kapital123}

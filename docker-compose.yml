@@ -47,7 +47,6 @@ services:
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://tea-ticket.com}
       PUBLIC_FRONTEND_URL: ${PUBLIC_FRONTEND_URL:-https://tea-ticket.com}
       PAYMENT_WEBHOOK_BASE_URL: ${PAYMENT_WEBHOOK_BASE_URL:-http://backend:3000}
-      MOCK_WEBHOOK_SECRET: ${MOCK_WEBHOOK_SECRET:-dev-mock-webhook-secret}
       KAPITAL_API_BASE_URL: ${KAPITAL_API_BASE_URL:-https://txpgtst.kapitalbank.az/api}
       KAPITAL_USERNAME: ${KAPITAL_USERNAME:-TerminalSys/kapital}
       KAPITAL_PASSWORD: ${KAPITAL_PASSWORD:-kapital123}
