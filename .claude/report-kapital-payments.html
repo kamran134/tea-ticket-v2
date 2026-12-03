@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Эквайринг Kapital: итоговый отчёт</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an audit report for the owner, finding first, calm and exact
+   IDEA a bank reconciliation statement: every order on the bank side matched to the site side
+   PICTURE the reconciliation ledger of the final sweep: 11 bank orders, bank status ↔ our status, all matched
+   COLOUR white, ink #14161a, deep teal #0b5d63 for "matched", red #b42318 for critical, rule grey; night #0d1416
+   TYPE Libre Caslon Text for titles and big figures + Inter for text and tables
+   LAYOUT title across the top with figures on the right; ledger full width beneath; phone: title, ledger, figures */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e8ecee);--mute:light-dark(#5b6168,#9aa5ab);--rule:light-dark(#dfe3e6,#24323a);--panel:light-dark(#f3f6f7,#13212a);--teal:light-dark(#0b5d63,#4fb7bd);--tealbg:light-dark(#e3f0f0,#12343a);--red:light-dark(#b42318,#ff8a80);--redbg:light-dark(#fbe9e7,#3a1a19);--amber:light-dark(#8a5a00,#f2c66d);--amberbg:light-dark(#fbf1dc,#33290f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Libre Caslon Text",Georgia,serif;font-weight:700;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.4vw,48px)}
+h2{font-size:clamp(24px,3vw,34px);margin-bottom:14px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--teal)}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--panel)}
+.top{border-top:6px solid var(--teal)}
+.head{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.lede{font-size:18px;margin-top:14px;color:var(--ink)}
+.meta{color:var(--mute);font-size:14px;margin-top:10px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--ink)}
+.fg{padding:12px 0 10px;border-bottom:1px solid var(--rule)}
+.fg:nth-child(odd){padding-right:14px;border-right:1px solid var(--rule)}
+.fg:nth-child(even){padding-left:14px}
+.fg b{display:block;font-family:"Libre Caslon Text",Georgia,serif;font-size:clamp(28px,3.4vw,40px);line-height:1;font-weight:700;white-space:nowrap}
+.fg span{font-size:14px;color:var(--mute)}
+.ledger{margin-top:clamp(22px,3vw,36px);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.lhead,.lrow{display:grid;grid-template-columns:5.5em minmax(0,1.2fr) 3.2em minmax(0,1.2fr) minmax(0,1.6fr) 6.5em;align-items:center;gap:10px;padding:9px 14px}
+.lhead{background:var(--panel);font-size:13px;color:var(--mute);font-weight:600}
+.lrow{border-top:1px solid var(--rule);font-size:15px}
+.lrow .id{font-variant-numeric:tabular-nums;font-weight:600}
+.st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--panel)}
+.st.ok{background:var(--tealbg);color:var(--teal)}
+.st.no{background:var(--redbg);color:var(--red)}
+.st.mid{background:var(--amberbg);color:var(--amber)}
+.link{height:2px;background:var(--teal);position:relative}
+.link::after{content:"";position:absolute;right:-1px;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--teal)}
+.lrow .what{color:var(--mute);font-size:14px}
+.lrow .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lfoot{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;padding:10px 14px;background:var(--tealbg);color:var(--teal);font-weight:600;font-size:15px}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+.nav .wrap{display:flex;gap:4px 22px;overflow-x:auto;padding:12px max(5vw,16px);white-space:nowrap;font-size:15px}
+.nav a{flex:none;text-decoration:none;color:var(--ink)}
+.nav a:hover,.nav a:focus-visible{color:var(--teal);text-decoration:underline}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 clamp(18px,3vw,40px)}
+.key{border-top:2px solid var(--ink);padding:14px 0 18px}
+.key.crit{border-top-color:var(--red)}
+.key p{font-size:15px;margin:0}
+.key .tag{font-size:13px;font-weight:600;color:var(--red);margin-bottom:6px;display:block}
+.key .tag.hi{color:var(--amber)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--ink);padding:8px 10px 8px 0;vertical-align:bottom}
+td{border-bottom:1px solid var(--rule);padding:10px 10px 10px 0;vertical-align:top}
+td.idc{font-weight:700;white-space:nowrap}
+td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sev{white-space:nowrap}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(22px,4vw,56px)}
+.tl{margin:14px 0 6px}
+.tlr{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:10px;align-items:center;margin:10px 0}
+.tlr .lab{font-size:14px;color:var(--mute)}
+.track{position:relative;height:26px;background:var(--panel);border-radius:4px}
+.seg{position:absolute;top:0;bottom:0;border-radius:4px;font-size:12px;font-weight:600;display:flex;align-items:center;padding:0 6px;white-space:nowrap;overflow:hidden}
+.seg.hold{background:var(--tealbg);color:var(--teal)}
+.seg.bank{background:var(--amberbg);color:var(--amber);top:4px;bottom:4px}
+.seg.bad{background:var(--redbg);color:var(--red);top:4px;bottom:4px}
+.ticks{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:10px;font-size:12px;color:var(--mute)}
+.ticks div:last-child{display:flex;justify-content:space-between}
+ul{margin:0 0 12px;padding-left:20px}
+li{margin:4px 0}
+.note{font-size:14px;color:var(--mute)}
+.tests{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:0 18px;border-top:1px solid var(--ink)}
+.tests div{padding:12px 0;border-bottom:1px solid var(--rule)}
+.tests b{font-family:"Libre Caslon Text",Georgia,serif;font-size:28px;display:block;line-height:1.1;white-space:nowrap}
+.tests span{font-size:14px;color:var(--mute)}
+footer{color:var(--mute);font-size:14px}
+@media(max-width:900px){.keys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.head,.cols{grid-template-columns:minmax(0,1fr)}.lhead{display:none}.lrow{grid-template-columns:5em minmax(0,1fr) minmax(0,1fr);row-gap:4px}.lrow .link{display:none}.lrow .what{grid-column:1/-1}.lrow .num{grid-column:1/-1;text-align:left}}
+@media(max-width:600px){.keys{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--mute);font-weight:600}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>Эквайринг Kapital работает правильно: все заказы сходятся с банком</h1>
+      <p class="lede">За четыре итерации аудита найдено 23 проблемы в логике вокруг банка; 21 исправлена, две не требуют правки. Самая опасная — покупатель мог заплатить и остаться без билета, и никто бы об этом не узнал. Это закрыто и проверено вживую.</p>
+      <p class="meta">Ветка <code>bmb-tickets</code> · исходно <code>a878300</code> → <code>6bf0dae</code> · 3 декабря 2026 · тестовый шлюз <code>txpgtst.kapitalbank.az</code>, карту на странице банка вводил владелец проекта · не запушено</p>
+    </div>
+    <div class="figs">
+      <div class="fg"><b>11 / 11</b><span>заказов совпали с банком в финальной сверке</span></div>
+      <div class="fg"><b>21</b><span>проблема исправлена из 23 найденных</span></div>
+      <div class="fg"><b>284</b><span>теста бэкенда, все зелёные (было 163 из 229)</span></div>
+      <div class="fg"><b>3</b><span>полных живых прогона на шлюзе Kapital</span></div>
+    </div>
+  </div>
+
+  <div class="ledger" aria-label="Финальная сверка заказов с банком">
+    <div class="lhead"><div>Заказ</div><div>Банк</div><div></div><div>Сайт</div><div>Сценарий</div><div style="text-align:right">Оплата / возврат</div></div>
+    <div id="rows"></div>
+    <div class="lfoot"><span>Сверено: статус, сумма, сумма возвратов, время оплаты до секунды</span><span id="tot"></span></div>
+  </div>
+</div>
+</header>
+
+<nav class="nav" aria-label="Разделы"><div class="wrap">
+  <a href="#main">Главное</a><a href="#all">Все проблемы</a><a href="#hold">Бронь</a><a href="#checks">Проверки</a><a href="#gateway">О шлюзе</a><a href="#todo">Перед запуском</a>
+</div></nav>
+
+<section class="band" id="main">
+<div class="wrap">
+  <h2>Самые важные исправления</h2>
+  <div class="keys" id="keys"></div>
+</div>
+</section>
+
+<section class="band alt" id="all">
+<div class="wrap">
+  <h2>Все найденные проблемы</h2>
+  <p>B1–B19 найдены в первых трёх итерациях, B20–B23 — в повторных полных прогонах после исправлений. Плюс одна уязвимость конфигурации (банк-заглушка).</p>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>ID</th><th>Важность</th><th>Что было</th><th>Что сделано</th><th>Как проверено</th></tr></thead>
+    <tbody id="issues"></tbody>
+  </table>
+  </div>
+</div>
+</section>
+
+<section class="band" id="hold">
+<div class="wrap">
+  <h2>Бронь продлевается на время страницы банка</h2>
+  <div class="cols">
+    <div>
+      <p>Страница оплаты Kapital живёт 10 минут. Раньше бронь отсчитывалась от оформления и могла кончиться, пока покупатель ещё на странице банка: место освобождалось, а банк потом списывал деньги.</p>
+      <p>Теперь бронь — 10 минут (<code>BOOKING_TTL_SECONDS=600</code>). Нажатие «Оплатить» продлевает бронь всех билетов заказа до «сейчас + 10 мин + 1 мин запаса», только после того как банк создал заказ. Держать место бесконечно отменами нельзя: предел — бронирование + 21 минута, повторное «Оплатить» не продлевает.</p>
+      <p class="note">Страховка осталась: если банк всё же проведёт оплату после брони, платёж получит «требует проверки», появится в админке, а покупатель увидит «Оплата получена, повторно платить не нужно».</p>
+    </div>
+    <div>
+      <div class="tl">
+        <div class="tlr"><div class="lab">Было</div><div class="track"><div class="seg hold" style="left:0;width:60%">бронь 15 мин</div><div class="seg bank" style="left:56%;width:40%">банк 10 мин</div></div></div>
+        <div class="tlr"><div class="lab"></div><div class="track"><div class="seg bad" style="left:60%;width:36%">место свободно, а деньги списываются</div></div></div>
+        <div class="tlr"><div class="lab">Стало</div><div class="track"><div class="seg hold" style="left:0;width:84%">бронь 10 мин → продлена до +11</div><div class="seg bank" style="left:30%;width:40%">банк 10 мин</div></div></div>
+        <div class="ticks"><div></div><div><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span><span>25 мин</span></div></div>
+      </div>
+      <p class="note">Проверено вживую: A5 — бронь сокращена до 90 с, «Оплатить» продлило её до 10:27:35, оплата в 10:19:19 подтвердила билет, а не ушла в «требует проверки».</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band alt" id="checks">
+<div class="wrap">
+  <h2>Проверено вживую и автотестами</h2>
+  <div class="tests">
+    <div><b>284/284</b><span>бэкенд vitest</span></div>
+    <div><b>78/78</b><span>фронт vitest</span></div>
+    <div><b>25/25</b><span>Playwright, вне git</span></div>
+    <div><b>0 ошибок</b><span>tsc и lint обеих частей</span></div>
+    <div><b>✓</b><span>сборка фронта</span></div>
+  </div>
+  <h3 style="margin-top:26px">Живые сценарии финальных прогонов</h3>
+  <div class="scroll">
+  <table class="stack">
+    <thead><tr><th>Операция</th><th>Заказ</th><th>Банк</th><th>Сайт</th></tr></thead>
+    <tbody id="live"></tbody>
+  </table>
+  </div>
+  <p class="note" style="margin-top:12px">Ранние итерации дополнительно: поздняя оплата после брони (306709 → «требует проверки» → возврат из админки), поздняя оплата со старого кода (306583), опрос всех заказов аудита 306566–306716 исправленным адаптером.</p>
+</div>
+</section>
+
+<section class="band" id="gateway">
+<div class="wrap cols">
+  <div>
+    <h2>Что шлюз делает не так, как в документации</h2>
+    <ul>
+      <li>Время в ответах — UTC, а не Баку.</li>
+      <li>У оплаченного заказа нет <code>finishTime</code>; время оплаты — только <code>trans[].regTime</code>.</li>
+      <li>После частичного возврата статус <code>PartPaid</code> (не описан), после полного — <code>Refunded</code>.</li>
+      <li>«Отменить» на странице банка → <code>Cancelled</code>; неверный CVV → <code>Declined</code>, код 81.</li>
+      <li>Страница оплаты живёт 10 минут, потом заказ <code>Expired</code>.</li>
+      <li>Заказ на 0 ₼ банк принимает, но он навсегда остаётся <code>Preparing</code>.</li>
+      <li>Неверный логин: <code>GET</code> → 500 <code>ServiceError</code>, <code>POST</code> → 400 <code>InvalidLogin</code>.</li>
+      <li>Тестовый терминал принимает и двухстадийные заказы <code>Order_DMS</code>.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Что сохранилось как было</h2>
+    <p>Обмен с банком изначально соответствовал документации: адрес, авторизация, поля заказа и формат суммы, страница оплаты, параметры возврата на сайт, коды ошибок. Все проблемы были в логике вокруг банка: когда опрашивать, как считать время, как возвращать деньги, что показывать людям.</p>
+    <p>Возврат на сайт с <code>?STATUS=</code> из адресной строки по-прежнему ни на что не влияет: статус всегда берётся запросом к банку.</p>
+  </div>
+</div>
+</section>
+
+<section class="band alt" id="todo">
+<div class="wrap cols">
+  <div>
+    <h2>Перед боевым запуском</h2>
+    <ul>
+      <li><b>Боевые доступы:</b> на сервере задать <code>KAPITAL_API_BASE_URL</code>, логин и пароль мерчанта, <code>PUBLIC_APP_URL</code>, <code>PUBLIC_FRONTEND_URL</code> — значения по умолчанию тестовые.</li>
+      <li><b>Спросить у банка:</b> часовой пояс боевого шлюза (если Баку — <code>KAPITAL_TIME_OFFSET=+04:00</code>), сколько живёт боевая страница оплаты, нужно ли регистрировать адрес возврата или IP.</li>
+      <li><b>Найти деньги без билетов на проде:</b> если до исправления удаляли оплаченные билеты или видели «Банк отклонил возврат», сверить с банком платежи, где возвращено меньше оплаченного, а подтверждённых билетов осталось на меньшую сумму. На тестовом стенде так остались 10 ₼ по заказу 306761.</li>
+      <li>Удалить ненужный секрет <code>MOCK_WEBHOOK_SECRET</code> в настройках GitHub.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Можно сделать дальше</h2>
+    <ul>
+      <li><b>Двухстадийная оплата (<code>Order_DMS</code>):</b> деньги сначала замораживаются и списываются только при живой брони. Тестовый терминал поддерживает, для боевого — уточнить у банка.</li>
+      <li>Язык страницы банка по языку покупателя (B15).</li>
+      <li>Включить Playwright в CI — сейчас в <code>ci.yml</code> заглушка.</li>
+      <li>Ошибка создания оплаты показывается покупателю общим текстом; можно различать «банк недоступен» и прочее.</li>
+    </ul>
+    <p class="note">Подробные отчёты по этапам — <code>.claude/report-kapital-payments-1…3.md</code>, <code>-final.md</code>, <code>-run-2.md</code>.</p>
+  </div>
+</div>
+</section>
+
+<footer class="band"><div class="wrap">Отчёт собран по данным тестового стенда и ответов шлюза <code>GET /order/{id}?tranDetailLevel=2&amp;orderDetailLevel=2</code>. Суммы в манатах.</div></footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ledger=[
+ ['306761','PartPaid','SUCCEEDED','группа 30 ₼, два возврата по 10','10:11:52 / 20 ₼'],
+ ['306763','FullyPaid','SUCCEEDED','место за столом, вход отмечен','10:12:46 / —'],
+ ['306764','Declined','FAILED','неверный CVV, код 81','— / —'],
+ ['306765','Refunded','SUCCEEDED','повтор после отказа, полный возврат','10:14:00 / 15 ₼'],
+ ['306766','Cancelled','CANCELLED','«Отменить» на странице банка','— / —'],
+ ['306767','Refunded','SUCCEEDED','два возврата одновременно','10:15:01 / 15 ₼'],
+ ['306769','Refunded','SUCCEEDED','оплата в последнюю минуту, возврат с таймаутом','10:19:19 / 15 ₼'],
+ ['306773','Expired','EXPIRED','брошенная страница банка','— / —'],
+ ['306774','Refunded','SUCCEEDED','оплата без возврата на сайт; сбои при возврате','10:35:49 / 15 ₼'],
+ ['306776','Refunded','SUCCEEDED','частичный возврат 10 из 25, затем остаток','10:41:05 / 25 ₼'],
+ ['306792','Expired','EXPIRED','бронь истекла при открытой странице','— / —'],
+];
+const cls=s=>/Paid|Refunded|SUCCEEDED/.test(s)?'ok':/Declined|FAILED/.test(s)?'no':'mid';
+document.getElementById('rows').innerHTML=ledger.map(r=>`<div class="lrow"><div class="id">${esc(r[0])}</div><div><span class="st ${cls(r[1])}">${esc(r[1])}</span></div><div class="link" aria-hidden="true"></div><div><span class="st ${cls(r[2])}">${esc(r[2])}</span></div><div class="what">${esc(r[3])}</div><div class="num">${esc(r[4])}</div></div>`).join('');
+document.getElementById('tot').textContent=`${ledger.length} из ${ledger.length} совпали · список «требуют внимания» пуст`;
+
+const keys=[
+ ['crit','Критично','Заплатил — билета нет, и никто не знает','Оплата после конца брони терялась: банк списал деньги, место освобождено, в админке пусто. Теперь бронь продлевается на время страницы банка, истёкшие платежи опрашиваются ещё 30 минут, поздняя оплата видна в админке с кнопкой возврата, а покупатель видит «Оплата получена».'],
+ ['crit','Критично','Возврат при обрыве связи мог пройти дважды','Банк вызывался внутри транзакции базы: при таймауте деньги возвращались, а у нас — нет, и повтор вернул бы их ещё раз. Теперь возврат в две фазы с резервом суммы, повторы блокируются, сверка с банком закрывает зависшие возвраты.'],
+ ['crit','Критично','Оплаченный билет удалялся без возврата','Корзина в админке удаляла билет, за который банк держит деньги: ни билета, ни записи о возврате. Теперь сервер отказывает, а админка сразу объясняет «куплен картой — сначала возврат» и открывает возврат.'],
+ ['hi','Высокая','Неверное время оплаты','Время бралось из поля, которого у оплаченных заказов нет, и читалось как Баку при UTC. Теперь — время транзакции банка, совпадает до секунды во всех сценариях.'],
+ ['hi','Высокая','Частичный возврат ломал опрос заказа','Незадокументированный статус PartPaid ронял каждый опрос. Теперь учитывается, сумма возвратов считается по транзакциям банка.'],
+ ['hi','Высокая','Бесплатный заказ зависал навсегда','Заказ на 0 ₼ уходил в банк и не подтверждался. Теперь подтверждается сразу при оформлении, платёж на 0 запрещён.'],
+];
+document.getElementById('keys').innerHTML=keys.map(k=>`<div class="key ${k[0]==='crit'?'crit':''}"><span class="tag ${k[0]==='hi'?'hi':''}">${esc(k[1])}</span><h3>${esc(k[2])}</h3><p>${esc(k[3])}</p></div>`).join('');
+
+const issues=[
+ ['B1','критичная','Оплата после конца брони терялась без следа (306583)','Опрос истёкших платежей 30 мин, сверка раз в минуту, финальный опрос перед истечением, статус «требует проверки», продление брони','306583, 306709, Playwright'],
+ ['B2','критичная','Возврат при таймауте терялся, повтор вернул бы деньги дважды (306577)','Двухфазный возврат: резерв и PENDING, банк вне транзакции, блок повторов, сверка; через 15 мин без следа — FAILED','306697, 306769, 306774'],
+ ['B20','критичная','Корзина в админке удаляла оплаченный билет без возврата','Сервер отказывает 409 TICKET_PAID под блокировкой платежей заказа; неоплаченные и возвращённые удаляются','306761, 306763, 4 теста'],
+ ['B3','высокая','Время оплаты = время нашего опроса, сдвиг на 4 часа','regTime одобренной Purchase как UTC, смещение KAPITAL_TIME_OFFSET','все оплаты, до секунды'],
+ ['B4','высокая','PartPaid ронял опрос заказа','PartPaid = успешная оплата, возвраты по trans[]','306699, 306761, 306776'],
+ ['B5','высокая','Заказ на 0 ₼ зависал в банке','Бесплатный заказ CONFIRMED сразу, платёж ≤ 0 запрещён','вживую, Playwright'],
+ ['B17','высокая','Заплативший после брони видел только «Бронь истекла»','Блок «Оплата получена… повторно не платите», после возврата — «Деньги возвращены» (ru/en/az)','306709, Playwright'],
+ ['B6','средняя','Код 96 считался отказом, 4 — окончательным отказом','96 — одобрение, 4 — неизвестный исход','тесты адаптера'],
+ ['B7','средняя','Отклонённые оплаты получали время оплаты','Время только у успешных','306764, 306766'],
+ ['B8','средняя','Оплату «требует проверки» не было видно, вернуть нельзя','Блок «Оплаты, требующие внимания» с возвратом, права и журнал','Playwright, вживую'],
+ ['B13','средняя','66 тестов бэкенда красные из-за дат в прошлом','Фикстуры с датой в будущем','284/284'],
+ ['B14','средняя','В .env.example включена бронь 10 секунд','Исправлено, описаны новые переменные','—'],
+ ['B18','средняя','Банк-заглушка не возвращала на сайт (CSP)','CSP разрешает переход только на тестовой странице','Playwright'],
+ ['B19','средняя','Крон истечения каждые 5 с на проде','Частый запуск только при брони короче 2 мин','тест TTL'],
+ ['B22','средняя','Админка предлагала удалить оплаченный билет, отказ терялся в углу экрана','Окно «Билет оплачен картой — сначала возврат» с кнопкой «Вернуть деньги»','306776, Playwright'],
+ ['B9','низкая','Статус платежа отдавался без секретного токена','Без токена или с чужим — 404','вживую, Playwright'],
+ ['B10','низкая','Детали ошибок банка терялись','Коды и причины в ошибках и логах','тесты'],
+ ['B11','низкая','«payment created» и при повторном использовании','Логи различают created и reused','лог стенда'],
+ ['B12','низкая','Отмена показывалась как «Оплата не прошла»','«Оплата отменена. Бронь сохранена»','306766, Playwright'],
+ ['B21','низкая','Два уведомления «Оплата прошла успешно»','Опрос игнорирует ответы остановленной сессии, таймер снимается','вживую'],
+ ['B23','низкая','Лог «reconciled» каждую минуту без изменений','Считаются только платежи, у которых сменился статус','тест'],
+ ['Конфиг','высокая','Банк-заглушка подтверждала любой заказ, секрет вебхуков в открытом коде','Без TEST_MODE и явного секрета бэкенд не стартует, секрет удалён из прод-конфигов','4 теста'],
+ ['B15','инфо','Язык страницы банка фиксирован','Без правки — следующим шагом','—'],
+ ['B16','инфо','GET /order без id отдаёт список заказов','Не используется, правка не нужна','—'],
+];
+const sevc=s=>s==='критичная'?'no':s==='высокая'?'mid':s==='инфо'?'':'ok';
+document.getElementById('issues').innerHTML=issues.map(r=>`<tr><td class="idc">${esc(r[0])}</td><td class="sev"><span class="st ${sevc(r[1])}">${esc(r[1])}</span></td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td></tr>`).join('');
+
+const live=[
+ ['Оплата места, группы, стола','306761, 306763, 306776','FullyPaid','подтверждено, время совпало'],
+ ['Неверный CVV → повтор','306764 → 306765','Declined → FullyPaid','«не прошла», затем подтверждено'],
+ ['«Отменить» → повтор','306766 → 306767','Cancelled → FullyPaid','«отменена, бронь сохранена», затем подтверждено'],
+ ['Оплата в последнюю минуту','306769','FullyPaid','бронь продлена, подтверждено'],
+ ['Оплата без возврата на сайт','306774','FullyPaid','подтверждено сверкой за минуту'],
+ ['Брошенная страница банка','306773','Expired через 10 мин','платёж и бронь истекли'],
+ ['Повторное «Оплатить»','306792','один заказ','тот же платёж, бронь не продлена'],
+ ['Бронь истекла без оплаты / с открытой страницей','—, 306792','—, Preparing','EXPIRED, место снова продаётся'],
+ ['Частичный возврат + остаток','306761, 306776','PartPaid → Refunded','10/25 → 25/25'],
+ ['Полный возврат + повтор','306765','Refunded','повтор отклонён'],
+ ['Два возврата одновременно','306767','один Refund','второй 409'],
+ ['Возврат после входа','306763','не тронут','отклонён'],
+ ['Возврат: таймаут после отправки','306769','один Refund','PENDING → сверка → SUCCEEDED'],
+ ['Возврат: таймаут до отправки','306774','без Refund','PENDING → через 15 мин FAILED, резерв снят → повтор прошёл'],
+ ['Неверный пароль мерчанта','306774','не тронут','оплата FAILED, бронь не продлена; возврат FAILED'],
+ ['Недоступный хост банка','—','—','оплата FAILED, страницы билета работают'],
+ ['Удаление оплаченного / возвращённого','306761, 306776','—','отказ с объяснением / удалён'],
+ ['Бесплатный заказ, подделка возврата, статус без токена','306773','Preparing','CONFIRMED сразу; не подтверждено; 404'],
+];
+document.getElementById('live').innerHTML=live.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
