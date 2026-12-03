@@ -404,11 +404,15 @@ export class PaymentService {
       },
     });
 
-    let count = 0;
+    // Counts payments whose status actually changed: an expired session still
+    // inside the late-payment window is re-polled every minute and usually isn't.
+    let changed = 0;
     for (const payment of pending) {
-      if (await this.pollProvider(payment.id, payment.providerPaymentId, 'reconcile')) count++;
+      if (!(await this.pollProvider(payment.id, payment.providerPaymentId, 'reconcile'))) continue;
+      const after = await this.deps.prisma.payment.findUnique({ where: { id: payment.id }, select: { status: true } });
+      if (after && after.status !== payment.status) changed++;
     }
-    return count;
+    return changed;
   }
 
   /**

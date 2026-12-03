@@ -613,6 +613,18 @@ describe('Webhook-less provider (Kapital-style)', () => {
     expect((await prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } })).status).toBe('BOOKED');
   });
 
+  it('counts only payments whose status changed when re-polling the late window', async () => {
+    const { payment } = await bookAndPay();
+    await prisma.payment.update({
+      where: { id: payment.paymentId },
+      data: { status: 'EXPIRED', expiresAt: new Date(Date.now() - 60_000) },
+    });
+    provider.nextState = providerState({ amount: payment.amount, status: 'EXPIRED' });
+
+    expect(await paymentService.reconcilePendingPayments()).toBe(0);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.paymentId } })).status).toBe('EXPIRED');
+  });
+
   it('does not record paidAt on a declined payment', async () => {
     const { payment } = await bookAndPay();
     provider.nextState = providerState({
