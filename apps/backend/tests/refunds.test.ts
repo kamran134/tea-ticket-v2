@@ -384,3 +384,48 @@ describe('refunds against a webhook-less bank (two-phase)', () => {
     expect(refundRes.status).toBe(403);
   });
 });
+
+describe('deleting paid tickets', () => {
+  function del(ticketId: string) {
+    return request(app).delete(`/api/tickets/${ticketId}`).set('Authorization', `Bearer ${adminToken}`);
+  }
+
+  it('refuses to delete a ticket whose card payment still holds the money', async () => {
+    const { ticketIds } = await paidGroup(10);
+
+    const res = await del(ticketIds[1]).expect(409);
+    expect(res.body.error.code).toBe('TICKET_PAID');
+    expect(await prisma.ticket.count({ where: { id: { in: ticketIds } } })).toBe(2);
+  });
+
+  it('allows deleting a refunded ticket but not its still-paid group mate', async () => {
+    const { ticketIds } = await paidGroup(10);
+    await refund(ticketIds[0], [ticketIds[0]]).expect(200);
+
+    await del(ticketIds[0]).expect(200);
+    const res = await del(ticketIds[1]).expect(409);
+    expect(res.body.error.code).toBe('TICKET_PAID');
+  });
+
+  it('refuses while a payment is open on the bank page', async () => {
+    const { venueId, zoneId } = await seedVenueWithZone(prisma);
+    const registered = await request(app)
+      .post('/api/tickets/register')
+      .send({ name: 'Buyer', phone: '+994501234567', email: 'b@example.com', venueId, items: [{ zoneId, quantity: 1 }] })
+      .expect(201);
+    await createPayment(app, registered.body.data.id);
+
+    const res = await del(registered.body.data.id).expect(409);
+    expect(res.body.error.code).toBe('TICKET_PAID');
+  });
+
+  it('still deletes an unpaid booking', async () => {
+    const { venueId, zoneId } = await seedVenueWithZone(prisma);
+    const registered = await request(app)
+      .post('/api/tickets/register')
+      .send({ name: 'Buyer', phone: '+994501234567', email: 'b@example.com', venueId, items: [{ zoneId, quantity: 1 }] })
+      .expect(201);
+
+    await del(registered.body.data.id).expect(200);
+  });
+});

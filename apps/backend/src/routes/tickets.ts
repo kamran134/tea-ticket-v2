@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   EmailJobStatus,
+  Prisma,
   Ticket,
   TicketStatus as PrismaTicketStatus,
 } from '@prisma/client';
@@ -708,6 +709,21 @@ ticketsRouter.post('/group/:groupId/checkin', requireAuth, requirePermission('ti
   }
 });
 
+/**
+ * True while the checkout has card money that is not fully returned (or a payment
+ * still in flight). Deleting a ticket then would leave the bank charge with no
+ * ticket and no refund trail — the ticket must be refunded first.
+ */
+async function holdsCustomerMoney(tx: Prisma.TransactionClient, checkoutId: string): Promise<boolean> {
+  const payments = await tx.payment.findMany({
+    where: { checkoutId, status: { in: ['CREATED', 'PROCESSING', 'SUCCEEDED', 'REQUIRES_REVIEW'] } },
+    select: { status: true, amount: true, refundedAmount: true },
+  });
+  return payments.some(p =>
+    p.status === 'CREATED' || p.status === 'PROCESSING' || p.refundedAmount.lessThan(p.amount),
+  );
+}
+
 // DELETE /api/tickets/:id  (admin: delete a single ticket, even inside a group)
 ticketsRouter.delete('/:id', requireAuth, requirePermission('tickets.delete'), async (req, res) => {
   try {
@@ -716,7 +732,22 @@ ticketsRouter.delete('/:id', requireAuth, requirePermission('tickets.delete'), a
       return res.status(404).json({ success: false, error: 'Ticket not found' });
     }
     await assertTicketVenueAccess(ticket, actorOf(req));
-    await prisma.ticket.delete({ where: { id: req.params.id } });
+    await prisma.$transaction(async tx => {
+      // Lock the checkout's payments so a refund or late confirmation can't slip
+      // in between the money check and the delete.
+      const checkoutId = ticket.groupId ?? ticket.id;
+      await tx.$queryRaw`SELECT id FROM "Payment" WHERE "checkoutId" = ${checkoutId} FOR UPDATE`;
+      const fresh = await tx.ticket.findUnique({ where: { id: ticket.id } });
+      if (!fresh) throw new AppError(ErrorCodes.TICKET_NOT_FOUND, 'Билет не найден', 404);
+      if (fresh.status !== 'REFUNDED' && await holdsCustomerMoney(tx, checkoutId)) {
+        throw new AppError(
+          ErrorCodes.TICKET_PAID,
+          'Билет оплачен картой — сначала верните деньги («Вернуть деньги»), потом удаляйте',
+          409,
+        );
+      }
+      await tx.ticket.delete({ where: { id: ticket.id } });
+    });
     await recordAudit({
       action: AuditActions.TICKET_DELETE,
       actor: actorOf(req),

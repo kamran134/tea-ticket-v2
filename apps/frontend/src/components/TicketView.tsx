@@ -87,6 +87,10 @@ export function TicketView() {
   const [loadError, setLoadError] = useState<unknown>(null);
   const [holdCountdown, setHoldCountdown] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped on every start/stop; a poll whose request resolves after its session
+  // ended (StrictMode remount, overlapping tick) must not act on the result.
+  const pollSessionRef = useRef(0);
   const allowLeaveRef = useRef(false);
   const linkUnsavedRef = useRef(false);
 
@@ -143,9 +147,14 @@ export function TicketView() {
   }, []);
 
   const stopPolling = useCallback(() => {
+    pollSessionRef.current += 1;
     if (pollRef.current) {
       clearInterval(pollRef.current);
       pollRef.current = null;
+    }
+    if (pollTimeoutRef.current) {
+      clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
     }
     setPollingPayment(false);
   }, []);
@@ -154,10 +163,15 @@ export function TicketView() {
     stopPolling();
     setPollingPayment(true);
     setPaymentMessage(t('ticket.checkingPayment'));
+    const session = pollSessionRef.current;
+    let inFlight = false;
 
     const poll = async () => {
+      if (inFlight || session !== pollSessionRef.current) return;
+      inFlight = true;
       try {
         const status = await api.getPaymentStatus(paymentId, returnToken);
+        if (session !== pollSessionRef.current) return;
         if (status.ticketsConfirmed || status.status === 'SUCCEEDED') {
           stopPolling();
           setPaymentMessage(null);
@@ -181,12 +195,14 @@ export function TicketView() {
         }
       } catch {
         // keep polling until timeout
+      } finally {
+        inFlight = false;
       }
     };
 
     void poll();
     pollRef.current = setInterval(() => { void poll(); }, 2000);
-    setTimeout(() => stopPolling(), 120_000);
+    pollTimeoutRef.current = setTimeout(() => stopPolling(), 120_000);
   }, [applyTicketData, stopPolling, t]);
 
   useEffect(() => {
