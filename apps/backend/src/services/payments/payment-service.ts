@@ -93,7 +93,7 @@ export interface PaymentIssue {
   paidAt: string | null;
   createdAt: string;
   pendingRefund: { id: string; amount: string; createdAt: string } | null;
-  venue: { id: string; name: string; date: string } | null;
+  venue: { id: string; name: string; date: string | null } | null;
   buyer: { name: string; phone: string; email: string | null } | null;
   tickets: Array<{ id: string; status: TicketStatus; zoneName: string | null; price: string }>;
 }
@@ -901,7 +901,7 @@ export class PaymentService {
               createdAt: pendingRefund.createdAt.toISOString(),
             }
           : null,
-        venue: main ? { id: main.venue.id, name: main.venue.name, date: main.venue.date.toISOString() } : null,
+        venue: main ? { id: main.venue.id, name: main.venue.name, date: main.venue.date?.toISOString() ?? null } : null,
         buyer: main ? { name: main.name, phone: main.phone, email: main.email } : null,
         tickets: group.map(t => ({
           id: t.id,
