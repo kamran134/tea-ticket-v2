@@ -737,6 +737,15 @@ export function RegisterForm({ slug }: Props) {
                 >
                   {t('register.consentPolicyLink')}
                 </a>
+                {t('register.consentJoin')}
+                <a
+                  href="/privacy-policy#section-2"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-brand hover:underline"
+                >
+                  {t('register.consentProcessingLink')}
+                </a>
                 {t('register.consentAfter')}
               </span>
             </label>
