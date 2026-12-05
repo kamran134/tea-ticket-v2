@@ -1,3 +1,4 @@
+import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo } from 'react';
 import { api, ApiError } from '../services/api';
 import type { Venue, Ticket, TicketStatus, TicketEmailDeliveryStatus, PermissionCode } from '../types';
@@ -861,9 +862,9 @@ export function ManagePanel() {
                 <div key={v.id} className="bg-white rounded-xl shadow-sm p-4">
                   <div className="flex justify-between items-start gap-3">
                     <div className="flex gap-3 min-w-0">
-                      {v.posterImage ? (
+                      {effectivePosterSrc(v) ? (
                         <img
-                          src={v.posterImage}
+                          src={effectivePosterSrc(v) ?? undefined}
                           alt=""
                           className="w-14 h-14 rounded-lg object-cover shrink-0 border border-gray-100"
                         />

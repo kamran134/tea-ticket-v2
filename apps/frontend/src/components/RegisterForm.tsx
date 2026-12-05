@@ -1,3 +1,4 @@
+import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
@@ -342,7 +343,7 @@ export function RegisterForm({ slug }: Props) {
         slug={venue.slug}
         date={venue.date}
         place={place}
-        posterImage={venue.posterImage}
+        posterImage={effectivePosterSrc(venue)}
         ageRating={venue.ageRating}
         currency={currency}
         minPrice={isPastEvent(venue) ? null : minPrice}

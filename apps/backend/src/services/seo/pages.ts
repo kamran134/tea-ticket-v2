@@ -54,6 +54,9 @@ export function normalizePagePath(rawUri: string): string {
   return path || '/';
 }
 
+/** Shown for SOON events without a poster of their own. Served by the frontend from public/. */
+export const SOON_POSTER_PATH = '/soon-poster.jpg';
+
 const VENUE_SELECT = {
   id: true,
   name: true,
@@ -63,6 +66,7 @@ const VENUE_SELECT = {
   descriptionAz: true,
   descriptionEn: true,
   posterImage: true,
+  soon: true,
   ageRating: true,
   currency: true,
   venueName: true,
@@ -74,8 +78,9 @@ async function loadEventPage(prisma: PrismaClient, path: string, slug: string, n
   if (!venue) return { kind: 'not-found', path };
 
   const { id: _id, ...fields } = venue;
+  const posterImage = venue.posterImage ?? (venue.soon ? SOON_POSTER_PATH : null);
   // Same cut-off as ticket registration (routes/tickets.ts): sales stop at the start time.
-  if (venue.date !== null && venue.date < now) return { kind: 'past-event', path, event: { ...fields, prices: [] } };
+  if (venue.date !== null && venue.date < now) return { kind: 'past-event', path, event: { ...fields, posterImage, prices: [] } };
 
   const zones = await loadZonesWithAvailability(prisma, venue.id);
   return {
@@ -83,6 +88,7 @@ async function loadEventPage(prisma: PrismaClient, path: string, slug: string, n
     path,
     event: {
       ...fields,
+      posterImage,
       prices: zones.map(z => ({ zoneName: z.name, price: z.price, soldOut: z.available <= 0 })),
     },
   };
@@ -99,6 +105,7 @@ async function loadHomePage(prisma: PrismaClient, now: Date): Promise<SeoPage> {
     path: '/',
     events: venues.map(({ id: _id, zones, ...fields }) => ({
       ...fields,
+      posterImage: fields.posterImage ?? (fields.soon ? SOON_POSTER_PATH : null),
       prices: zones.map(z => ({ zoneName: z.name, price: z.price, soldOut: null })),
     })),
   };

@@ -1,3 +1,4 @@
+import { effectivePosterSrc } from '../lib/posters';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatEventDate } from '../i18n/format';
@@ -57,9 +58,9 @@ export function Afisha() {
                 >
                   <div className="relative aspect-[4/3] bg-gradient-to-br from-brand/25 to-amber-100">
                     <a href={`/e/${v.slug}`} className="absolute inset-0 overflow-hidden" tabIndex={-1} aria-hidden>
-                      {v.posterImage ? (
+                      {effectivePosterSrc(v) ? (
                         <img
-                          src={v.posterImage}
+                          src={effectivePosterSrc(v) ?? undefined}
                           alt={t('afisha.posterAlt', { name: v.name })}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
