@@ -160,6 +160,89 @@ const DATE_TIME_INPUT_CLASS =
 const DATE_TIME_INPUT_CLASS_COMPACT =
   'w-full border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand/40';
 
+/** Events start in the evening: the hours offered and the allowed minutes. */
+const EVENT_START_HOURS = ['18', '19', '20', '21', '22', '23'];
+const EVENT_START_MINUTES = ['00', '15', '30', '45'];
+
+/**
+ * Hour and minute dropdowns that produce one "HH:MM" value. A time already stored on the event
+ * is kept as an option even when it falls outside the usual choices.
+ */
+function VenueTimeSelect({
+  value,
+  onChange,
+  className,
+  min,
+  required,
+  disabled,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  className: string;
+  /** Earliest allowed "HH:MM" for today's date. */
+  min?: string;
+  required?: boolean;
+  disabled?: boolean;
+}) {
+  const [storedHour, storedMinute] = value ? value.split(':') : ['', ''];
+  // A half-picked time stays local until both parts are chosen.
+  const [hour, setHour] = useState(storedHour);
+  const [minute, setMinute] = useState(storedMinute);
+
+  useEffect(() => {
+    setHour(storedHour);
+    setMinute(storedMinute);
+  }, [storedHour, storedMinute]);
+
+  const hourOptions = [...new Set([...EVENT_START_HOURS, hour].filter(Boolean))].sort();
+  const minuteOptions = [...new Set([...EVENT_START_MINUTES, minute].filter(Boolean))].sort();
+
+  // "HH:MM" strings of the same width compare correctly as text.
+  const hourUnavailable = (h: string) => !!min && `${h}:59` < min;
+  const minuteUnavailable = (m: string) => !!min && !!hour && `${hour}:${m}` < min;
+
+  const commit = (nextHour: string, nextMinute: string) => {
+    onChange(nextHour && nextMinute ? `${nextHour}:${nextMinute}` : '');
+  };
+
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <select
+        aria-label="Час"
+        className={className}
+        value={hour}
+        required={required}
+        disabled={disabled}
+        onChange={e => {
+          setHour(e.target.value);
+          commit(e.target.value, minute);
+        }}
+      >
+        <option value="">ЧЧ</option>
+        {hourOptions.map(h => (
+          <option key={h} value={h} disabled={hourUnavailable(h)}>{h}</option>
+        ))}
+      </select>
+      <select
+        aria-label="Минуты"
+        className={className}
+        value={minute}
+        required={required}
+        disabled={disabled}
+        onChange={e => {
+          setMinute(e.target.value);
+          commit(hour, e.target.value);
+        }}
+      >
+        <option value="">ММ</option>
+        {minuteOptions.map(m => (
+          <option key={m} value={m} disabled={minuteUnavailable(m)}>{m}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function VenueDateTimeFields({
   date,
   time,
@@ -220,20 +303,17 @@ function VenueDateTimeFields({
           disabled={disabled}
         />
       </label>
-      <label className="block min-w-0">
+      <div className="block min-w-0">
         <span className="text-xs text-gray-500 mb-1 block">Время</span>
-        <PickerInput
-          type="time"
-          step="60"
-          className={className}
+        <VenueTimeSelect
           value={time}
+          onChange={handleTimeChange}
+          className={className}
           min={minTime}
-          onFocus={refreshNow}
-          onChange={e => handleTimeChange(e.target.value)}
           required={required && !disabled}
           disabled={disabled}
         />
-      </label>
+      </div>
     </div>
   );
 }
