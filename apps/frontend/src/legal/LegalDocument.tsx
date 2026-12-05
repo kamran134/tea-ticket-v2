@@ -66,14 +66,8 @@ export function LegalDocument({ text }: { text: string }) {
           );
         }
         if (block.type === 'h2') {
-          // Anchor for deep links such as /privacy-policy#section-2.
-          const sectionNumber = /^(\d+)\./.exec(block.text ?? '')?.[1];
           return (
-            <h2
-              key={i}
-              id={sectionNumber ? `section-${sectionNumber}` : undefined}
-              className="pt-4 text-lg font-semibold text-gray-800"
-            >
+            <h2 key={i} className="pt-4 text-lg font-semibold text-gray-800">
               {block.text}
             </h2>
           );

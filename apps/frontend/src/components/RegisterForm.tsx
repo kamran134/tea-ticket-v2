@@ -55,6 +55,7 @@ export function RegisterForm({ slug }: Props) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [namedGuests, setNamedGuests] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [consentMissing, setConsentMissing] = useState(false);
   const [guestNameInputs, setGuestNameInputs] = useState<string[]>([]);
 
   const [tablesByZone, setTablesByZone] = useState<Record<string, ZoneTable[]>>({});
@@ -253,6 +254,10 @@ export function RegisterForm({ slug }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!venue || cart.length === 0) return;
+    if (!consent) {
+      setConsentMissing(true);
+      return;
+    }
     setError('');
     setLoading(true);
     try {
@@ -326,7 +331,7 @@ export function RegisterForm({ slug }: Props) {
   }
 
   const canSubmit = cart.length > 0 && !!name.trim() && !!phone && isValidPhoneNumber(phone) &&
-    EMAIL_RE.test(email.trim()) && (!namedGuests || guestNameInputs.every(g => g.trim())) && consent;
+    EMAIL_RE.test(email.trim()) && (!namedGuests || guestNameInputs.every(g => g.trim()));
 
   const legacySeatZone = legacySeatZoneId ? zoneById.get(legacySeatZoneId) : undefined;
   const quantityModalZone = quantityModalZoneId ? zoneById.get(quantityModalZoneId) : undefined;
@@ -719,45 +724,47 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            <label className="flex items-start gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={e => setConsent(e.target.checked)}
-                data-testid="consent-checkbox"
-                className="mt-0.5 rounded border-gray-300 accent-brand"
-              />
-              <span>
-                {t('register.consentBefore')}
-                <a
-                  href="/terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand hover:underline"
-                >
-                  {t('legal.terms')}
-                </a>
-                {t('register.consentMiddle')}
-                <a
-                  href="/privacy-policy"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand hover:underline"
-                >
-                  {t('register.consentPolicyLink')}
-                </a>
-                {t('register.consentJoin')}
-                <a
-                  href="/privacy-policy#section-2"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand hover:underline"
-                >
-                  {t('register.consentProcessingLink')}
-                </a>
-                {t('register.consentAfter')}
-              </span>
-            </label>
+            <div>
+              <label className="flex items-start gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={e => {
+                    setConsent(e.target.checked);
+                    if (e.target.checked) setConsentMissing(false);
+                  }}
+                  data-testid="consent-checkbox"
+                  aria-invalid={consentMissing}
+                  className="mt-0.5 rounded border-gray-300 accent-brand"
+                />
+                <span>
+                  {t('register.consentBefore')}
+                  <a
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand hover:underline"
+                  >
+                    {t('legal.terms')}
+                  </a>
+                  {t('register.consentMiddle')}
+                  <a
+                    href="/privacy-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-brand hover:underline"
+                  >
+                    {t('register.consentPolicyLink')}
+                  </a>
+                  {t('register.consentAfter')}
+                </span>
+              </label>
+              {consentMissing && (
+                <p role="alert" data-testid="consent-error" className="text-xs text-red-500 mt-1">
+                  {t('register.consentRequired')}
+                </p>
+              )}
+            </div>
 
             <button
               type="submit"
