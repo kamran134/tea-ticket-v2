@@ -266,7 +266,8 @@ export class KapitalProvider implements PaymentProvider {
       case 'Closed': // order closed after payment
       case 'PartPaid':
       case 'Refunded':
-        // A partial refund turns the order PartPaid (observed on the test gateway),
+        // A partial refund turns the order PartPaid (observed on the test gateway and
+        // confirmed by the bank for production),
         // a full one Refunded. Either way the customer did pay, so our payment row
         // stays SUCCEEDED: invalidated tickets are Ticket.status REFUNDED, and a
         // later poll must not reopen or cancel the payment.
@@ -295,8 +296,8 @@ export class KapitalProvider implements PaymentProvider {
 
   /**
    * The gateway's timestamps look like "YYYY-MM-DD HH:mm:ss" with no zone. The test
-   * gateway answers in UTC (verified against wall-clock payments); the offset is
-   * configurable via KAPITAL_TIME_OFFSET.
+   * gateway answers in UTC, production in Baku time; see defaultTimeOffset and
+   * KAPITAL_TIME_OFFSET.
    */
   private gatewayTimeToIso(value: string | null | undefined): string | null {
     if (!value) return null;
@@ -389,6 +390,25 @@ export class KapitalProvider implements PaymentProvider {
   }
 }
 
+const TEST_GATEWAY_HOST = 'txpgtst.kapitalbank.az';
+
+/**
+ * Zone of the gateway's zoneless timestamps when KAPITAL_TIME_OFFSET is not set.
+ * The test gateway answers in UTC (verified against wall-clock payments); the bank
+ * confirmed in writing (2026-12) that the production gateway uses acquirer time,
+ * i.e. Baku (UTC+4). Guessing UTC on production would push every paidAt 4 hours
+ * into the future and flag each payment as made after its booking hold expired.
+ */
+function defaultTimeOffset(apiBaseUrl: string): string {
+  let host: string;
+  try {
+    host = new URL(apiBaseUrl).hostname;
+  } catch {
+    throw new Error(`KAPITAL_API_BASE_URL is not a valid URL: ${apiBaseUrl}`);
+  }
+  return host === TEST_GATEWAY_HOST ? '+00:00' : '+04:00';
+}
+
 export function loadKapitalConfig(): KapitalConfig {
   const apiBaseUrl = process.env.KAPITAL_API_BASE_URL?.replace(/\/$/, '');
   const username = process.env.KAPITAL_USERNAME;
@@ -409,7 +429,7 @@ export function loadKapitalConfig(): KapitalConfig {
   const timeoutParsed = timeoutRaw ? Number.parseInt(timeoutRaw, 10) : NaN;
   const timeoutMs = Number.isFinite(timeoutParsed) && timeoutParsed > 0 ? timeoutParsed : 15000;
 
-  const timeOffset = process.env.KAPITAL_TIME_OFFSET?.trim() || '+00:00';
+  const timeOffset = process.env.KAPITAL_TIME_OFFSET?.trim() || defaultTimeOffset(apiBaseUrl);
   if (!/^[+-]\d{2}:\d{2}$/.test(timeOffset)) {
     throw new Error(`KAPITAL_TIME_OFFSET must look like +00:00 or +04:00, got: ${timeOffset}`);
   }

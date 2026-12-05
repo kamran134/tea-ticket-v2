@@ -50,7 +50,8 @@ services:
       KAPITAL_API_BASE_URL: ${KAPITAL_API_BASE_URL:-https://txpgtst.kapitalbank.az/api}
       KAPITAL_USERNAME: ${KAPITAL_USERNAME:-TerminalSys/kapital}
       KAPITAL_PASSWORD: ${KAPITAL_PASSWORD:-kapital123}
-      KAPITAL_TIME_OFFSET: ${KAPITAL_TIME_OFFSET:-+00:00}
+      # Empty = derived from the gateway host: test UTC, production Baku (+04:00).
+      KAPITAL_TIME_OFFSET: ${KAPITAL_TIME_OFFSET:-}
       EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}

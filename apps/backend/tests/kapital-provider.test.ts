@@ -402,6 +402,23 @@ describe('loadKapitalConfig', () => {
     expect(cfg.timeOffset).toBe('+00:00');
   });
 
+  it('defaults to Baku time on the production gateway', () => {
+    process.env.KAPITAL_API_BASE_URL = 'https://e-commerce.kapitalbank.az/api';
+    process.env.KAPITAL_USERNAME = 'u';
+    process.env.KAPITAL_PASSWORD = 'p';
+    expect(loadKapitalConfig().timeOffset).toBe('+04:00');
+
+    process.env.KAPITAL_TIME_OFFSET = '+00:00';
+    expect(loadKapitalConfig().timeOffset).toBe('+00:00');
+  });
+
+  it('rejects an API base URL that is not a URL', () => {
+    process.env.KAPITAL_API_BASE_URL = 'e-commerce.kapitalbank.az';
+    process.env.KAPITAL_USERNAME = 'u';
+    process.env.KAPITAL_PASSWORD = 'p';
+    expect(() => loadKapitalConfig()).toThrow(/KAPITAL_API_BASE_URL/);
+  });
+
   it('accepts a valid KAPITAL_TIME_OFFSET and rejects garbage', () => {
     process.env.KAPITAL_API_BASE_URL = 'https://txpgtst.kapitalbank.az/api';
     process.env.KAPITAL_USERNAME = 'u';
