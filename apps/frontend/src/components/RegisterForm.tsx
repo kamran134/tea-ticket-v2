@@ -54,6 +54,7 @@ export function RegisterForm({ slug }: Props) {
 
   const [cart, setCart] = useState<CartLine[]>([]);
   const [namedGuests, setNamedGuests] = useState(false);
+  const [consent, setConsent] = useState(false);
   const [guestNameInputs, setGuestNameInputs] = useState<string[]>([]);
 
   const [tablesByZone, setTablesByZone] = useState<Record<string, ZoneTable[]>>({});
@@ -325,7 +326,7 @@ export function RegisterForm({ slug }: Props) {
   }
 
   const canSubmit = cart.length > 0 && !!name.trim() && !!phone && isValidPhoneNumber(phone) &&
-    EMAIL_RE.test(email.trim()) && (!namedGuests || guestNameInputs.every(g => g.trim()));
+    EMAIL_RE.test(email.trim()) && (!namedGuests || guestNameInputs.every(g => g.trim())) && consent;
 
   const legacySeatZone = legacySeatZoneId ? zoneById.get(legacySeatZoneId) : undefined;
   const quantityModalZone = quantityModalZoneId ? zoneById.get(quantityModalZoneId) : undefined;
@@ -717,6 +718,28 @@ export function RegisterForm({ slug }: Props) {
                 </div>
               </div>
             )}
+
+            <label className="flex items-start gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={e => setConsent(e.target.checked)}
+                data-testid="consent-checkbox"
+                className="mt-0.5 rounded border-gray-300 accent-brand"
+              />
+              <span>
+                {t('register.consentBefore')}
+                <a
+                  href="/privacy-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-brand hover:underline"
+                >
+                  {t('register.consentPolicyLink')}
+                </a>
+                {t('register.consentAfter')}
+              </span>
+            </label>
 
             <button
               type="submit"
