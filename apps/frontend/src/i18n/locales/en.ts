@@ -95,6 +95,7 @@ const en = {
     guestDefaultHint: 'Will be marked as "Guest 1", "Guest 2"...',
     buying: 'Processing...',
     consentBefore: 'I accept the ',
+    consentMiddle: ', ',
     consentPolicyLink: 'Privacy Policy',
     consentJoin: ' and consent to the ',
     consentProcessingLink: 'processing of my personal data',

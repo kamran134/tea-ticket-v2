@@ -730,6 +730,15 @@ export function RegisterForm({ slug }: Props) {
               <span>
                 {t('register.consentBefore')}
                 <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-brand hover:underline"
+                >
+                  {t('legal.terms')}
+                </a>
+                {t('register.consentMiddle')}
+                <a
                   href="/privacy-policy"
                   target="_blank"
                   rel="noopener noreferrer"

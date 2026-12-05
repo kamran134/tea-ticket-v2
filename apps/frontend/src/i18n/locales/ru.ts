@@ -97,6 +97,7 @@ const ru = {
     guestDefaultHint: 'Будут отмечены как «Гость 1», «Гость 2»...',
     buying: 'Покупка...',
     consentBefore: 'Я принимаю ',
+    consentMiddle: ', ',
     consentPolicyLink: 'Политику конфиденциальности',
     consentJoin: ' и даю согласие на ',
     consentProcessingLink: 'обработку персональных данных',

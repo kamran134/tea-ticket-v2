@@ -95,6 +95,7 @@ const az = {
     guestDefaultHint: '«Qonaq 1», «Qonaq 2»... kimi qeyd olunacaq',
     buying: 'Alınır...',
     consentBefore: 'Mən ',
+    consentMiddle: ', ',
     consentPolicyLink: 'Məxfilik Siyasətini',
     consentJoin: ' qəbul edirəm və ',
     consentProcessingLink: 'şəxsi məlumatlarımın emalına',
