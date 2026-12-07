@@ -7,7 +7,7 @@ import { logScope } from '../middleware/requestId';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
 import { AuditActions, recordAudit } from '../services/audit';
 import { prisma } from '../db';
-import { assertVenueAccess, venueOwnerWhere } from '../services/venue-access';
+import { assertVenueAccess, venueReadWhere } from '../services/venue-access';
 
 const createSchema = z.object({
   ticketId: z.string().min(1),
@@ -47,9 +47,10 @@ export function paymentsRouter(paymentService: PaymentService): Router {
   router.get('/issues', requireAuth, requirePermission('tickets.view'), async (req, res) => {
     try {
       const actor = actorOf(req);
-      const venueIds = actor.isSuperAdmin
-        ? null
-        : (await prisma.venue.findMany({ where: venueOwnerWhere(actor), select: { id: true } })).map(v => v.id);
+      const readWhere = venueReadWhere(actor);
+      const venueIds = 'createdById' in readWhere
+        ? (await prisma.venue.findMany({ where: readWhere, select: { id: true } })).map(v => v.id)
+        : null;
       const data = await paymentService.listPaymentIssues(venueIds);
       return res.json({ success: true, data });
     } catch (err) {

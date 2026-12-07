@@ -19,7 +19,7 @@ import {
 import { expireStaleBookings } from '../services/booking-expiry';
 import { quoteListPrices } from '../services/promo-pricing';
 import type { Actor } from '../services/permissions';
-import { loadOwnedVenue } from '../services/venue-access';
+import { loadOwnedVenue, loadReadableVenue } from '../services/venue-access';
 
 export const promoCodesRouter = Router();
 
@@ -189,7 +189,7 @@ promoCodesRouter.get('/', requireAuth, requirePermission('events.view'), async (
     if (global) {
       assertGlobalAccess(actor);
     } else {
-      await loadOwnedVenue(venueId as string, actor);
+      await loadReadableVenue(venueId as string, actor);
     }
     const promos = await prisma.promoCode.findMany({
       where: global ? { venueId: null } : { venueId: venueId as string },

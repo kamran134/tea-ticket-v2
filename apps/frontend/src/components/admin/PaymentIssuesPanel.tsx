@@ -6,7 +6,8 @@ import type { PaymentIssue } from '../../types';
 
 interface PaymentIssuesPanelProps {
   currency: string;
-  canRefund: boolean;
+  /** Whether the admin may refund a payment of this event (null: event unknown). */
+  canRefund: (venueId: string | null) => boolean;
   /** Bump to reload, e.g. together with the ticket list. */
   refreshKey: number;
 }
@@ -74,7 +75,7 @@ export function PaymentIssuesPanel({ currency, canRefund, refreshKey }: PaymentI
 
       {issues.map(issue => {
         const remaining = Number(issue.amount) - Number(issue.refundedAmount);
-        const refundable = canRefund && !issue.pendingRefund && issue.status === 'REQUIRES_REVIEW' && remaining > 0;
+        const refundable = canRefund(issue.venue?.id ?? null) && !issue.pendingRefund && issue.status === 'REQUIRES_REVIEW' && remaining > 0;
         return (
           <div key={issue.paymentId} className="bg-white rounded-lg p-3 text-sm space-y-1" data-testid="payment-issue">
             <div className="flex justify-between gap-2">

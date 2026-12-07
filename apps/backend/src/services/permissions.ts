@@ -14,6 +14,9 @@ export type Resource = (typeof RESOURCES)[number];
 export const PERMISSIONS = {
   // Venues, zones, grid layout and grid templates — everything that makes up an event.
   'events.view': { resource: 'events', label: 'Просмотр мероприятий' },
+  // Read-only access to events created by other admins (lists, tickets, stats, promo codes).
+  // Changing them still requires being the owner or Super Admin.
+  'events.viewall': { resource: 'events', label: 'Просмотр всех мероприятий (не только своих)' },
   'events.create': { resource: 'events', label: 'Создание мероприятий' },
   'events.edit': { resource: 'events', label: 'Редактирование мероприятий и схемы зала' },
   'events.delete': { resource: 'events', label: 'Удаление мероприятий и шаблонов' },

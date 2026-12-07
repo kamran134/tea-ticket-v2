@@ -228,4 +228,44 @@ describe('Venue ownership', () => {
     expect(await prisma.ticket.count({ where: { venueId: venue.id } })).toBe(0);
     expect(await prisma.zone.count({ where: { venueId: venue.id } })).toBe(0);
   });
+
+  it('lets a role with events.viewall read every event but change only its own', async () => {
+    await seedSystemRoles(prisma);
+    await prisma.adminRole.create({
+      data: {
+        slug: 'supervisor',
+        name: 'Supervisor',
+        permissions: ['events.view', 'events.viewall', 'events.create', 'events.edit', 'tickets.view'],
+      },
+    });
+    const owner = await seedAdminUser(prisma, {
+      email: 'owner-a@test.local',
+      password: TEST_ADMIN_PASSWORD,
+      roleSlug: 'manager',
+    });
+    const supervisor = await seedAdminUser(prisma, {
+      email: 'supervisor@test.local',
+      password: TEST_ADMIN_PASSWORD,
+      roleSlug: 'supervisor',
+    });
+
+    const foreign = await createVenue(owner.token, 'Foreign event');
+    const own = await createVenue(supervisor.token, 'Own event');
+
+    const list = await request(app).get('/api/venues?all=true').set(auth(supervisor.token)).expect(200);
+    expect(list.body.data.map((v: { id: string }) => v.id).sort()).toEqual([foreign.id, own.id].sort());
+
+    await request(app).get(`/api/tickets?venueId=${foreign.id}`).set(auth(supervisor.token)).expect(200);
+    await request(app).get('/api/tickets').set(auth(supervisor.token)).expect(200);
+
+    const denied = await request(app)
+      .patch(`/api/venues/${foreign.id}`)
+      .set(auth(supervisor.token))
+      .send({ name: 'Hijacked' });
+    expectError(denied, 403, ErrorCodes.FORBIDDEN);
+
+    // The owner without the permission still sees only their own event.
+    const ownerList = await request(app).get('/api/venues?all=true').set(auth(owner.token)).expect(200);
+    expect(ownerList.body.data.map((v: { id: string }) => v.id)).toEqual([foreign.id]);
+  });
 });

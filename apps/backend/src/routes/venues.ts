@@ -4,7 +4,7 @@ import multer from 'multer';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
 import { AuditActions, recordAudit } from '../services/audit';
 import { can } from '../services/permissions';
-import { loadOwnedVenue, venueOwnerWhere, assertVenueAccess } from '../services/venue-access';
+import { loadOwnedVenue, venueReadWhere, assertVenueAccess } from '../services/venue-access';
 import { uploadFile } from '../services/storage';
 import { generateSoonSlug, generateVenueSlug, slugify } from '../services/slug';
 import { isNonZoneCell, findTableBlobs } from '../services/gridCells';
@@ -32,7 +32,7 @@ venuesRouter.get('/', async (req, res) => {
 
   const respond = async () => {
     try {
-      const ownerFilter = all ? venueOwnerWhere(actorOf(req)) : {};
+      const ownerFilter = all ? venueReadWhere(actorOf(req)) : {};
       const venues = await prisma.venue.findMany({
         where: upcoming
           ? { active: true, OR: [{ date: { gte: new Date() } }, { soon: true }] }

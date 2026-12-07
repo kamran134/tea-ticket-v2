@@ -59,6 +59,19 @@ const TABS: { id: Tab; label: string; permission: PermissionCode }[] = [
 ];
 type TicketFilter = TicketStatus | 'ALL';
 
+const PURCHASE_TIME_FORMAT = new Intl.DateTimeFormat('ru-RU', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Asia/Baku',
+});
+
+function formatPurchaseTime(iso: string): string {
+  return PURCHASE_TIME_FORMAT.format(new Date(iso));
+}
+
 const TICKET_FILTERS: { value: TicketFilter; label: string }[] = [
   { value: 'ALL', label: 'Все' },
   { value: 'BOOKED', label: 'Новые' },
@@ -708,6 +721,17 @@ export function ManagePanel() {
   const canDeleteTickets = auth.can('tickets.delete');
   const canCheckin = auth.can('tickets.checkin');
 
+  // Mirrors backend canAccessVenue(): events.viewall only opens other admins'
+  // events for reading, so change controls render for own events only.
+  const ownsVenue = (venueId: string | null): boolean => {
+    const admin = auth.admin;
+    if (!admin) return false;
+    if (admin.isSuperAdmin) return true;
+    if (!venueId) return false;
+    return venues.find(v => v.id === venueId)?.createdById === admin.id;
+  };
+  const editableVenues = venues.filter(v => ownsVenue(v.id));
+
   return (
     <AdminLoginGate auth={auth} title="Управление">
     <div className="app-bg">
@@ -969,7 +993,7 @@ export function ManagePanel() {
                             </button>
                           </div>
                         ) : (
-                          canEditEvents ? (
+                          canEditEvents && ownsVenue(v.id) ? (
                           <button
                             onClick={() => { setEditingSlugId(v.id); setEditingSlugValue(v.slug); }}
                             className="text-xs text-gray-400 hover:text-brand font-mono mt-1.5 truncate block"
@@ -994,7 +1018,7 @@ export function ManagePanel() {
                           Скопировать ссылку
                         </button>
                       )}
-                      {canEditEvents && (
+                      {canEditEvents && ownsVenue(v.id) && (
                         <>
                       <button
                         onClick={() => startEditVenue(v)}
@@ -1026,7 +1050,7 @@ export function ManagePanel() {
                       </button>
                         </>
                       )}
-                      {canDeleteEvents && (
+                      {canDeleteEvents && ownsVenue(v.id) && (
                         <button
                           onClick={() => deleteVenue(v)}
                           className="text-xs text-red-500 hover:text-red-600"
@@ -1047,7 +1071,7 @@ export function ManagePanel() {
           <div className="space-y-4">
             <PaymentIssuesPanel
               currency={ticketCurrency}
-              canRefund={canRefundTickets}
+              canRefund={venueId => canRefundTickets && ownsVenue(venueId)}
               refreshKey={paymentIssuesKey}
             />
             <div className="flex gap-2">
@@ -1119,6 +1143,7 @@ export function ManagePanel() {
                               : t.seatNumber != null ? ` · ${t.seatNumber}` : ''}
                             {' · '}<TicketAmount ticket={t} currency={ticketCurrency} />
                           </div>
+                          <div className="text-xs text-gray-400 mt-0.5">Куплен {formatPurchaseTime(t.createdAt)}</div>
                           {t.emailDelivery && (
                             <div className={`text-xs mt-0.5 font-medium ${EMAIL_STATUS_STYLE[t.emailDelivery.status].className}`}>
                               {EMAIL_STATUS_STYLE[t.emailDelivery.status].label}
@@ -1151,7 +1176,7 @@ export function ManagePanel() {
                       </button>
 
                       <div className="flex gap-2">
-                        {canEditTickets && (t.status === 'PENDING' || t.status === 'BOOKED') && (
+                        {canEditTickets && ownsVenue(t.venueId) && (t.status === 'PENDING' || t.status === 'BOOKED') && (
                           <>
                             <button
                               onClick={() => handleTicketStatus(t.id, 'CONFIRMED')}
@@ -1167,7 +1192,7 @@ export function ManagePanel() {
                             </button>
                           </>
                         )}
-                        {canRefundTickets && refundableTickets([t]).length > 0 && (
+                        {canRefundTickets && ownsVenue(t.venueId) && refundableTickets([t]).length > 0 && (
                           <button
                             type="button"
                             onClick={() => setRefundTickets([t])}
@@ -1177,7 +1202,7 @@ export function ManagePanel() {
                             Вернуть деньги
                           </button>
                         )}
-                        {canDeleteTickets && (
+                        {canDeleteTickets && ownsVenue(t.venueId) && (
                         <button
                           onClick={() => deleteTicket(t)}
                           data-testid={`ticket-delete-${t.id}`}
@@ -1225,6 +1250,7 @@ export function ManagePanel() {
                           {formatPrice(totalPrice, ticketCurrency)}
                           {groupPromo ? ` · ${groupPromo}` : ''}
                         </div>
+                        <div className="text-xs text-gray-400 mt-0.5">Куплен {formatPurchaseTime(primary.createdAt)}</div>
                         {primary.emailDelivery && (
                           <div className={`text-xs mt-0.5 font-medium ${EMAIL_STATUS_STYLE[primary.emailDelivery.status].className}`}>
                             {EMAIL_STATUS_STYLE[primary.emailDelivery.status].label}
@@ -1266,7 +1292,7 @@ export function ManagePanel() {
                                   Чек
                                 </button>
                               )}
-                              {canDeleteTickets && (
+                              {canDeleteTickets && ownsVenue(t.venueId) && (
                               <button
                                 onClick={() => deleteTicket(t)}
                           data-testid={`ticket-delete-${t.id}`}
@@ -1289,7 +1315,7 @@ export function ManagePanel() {
                       Скопировать ссылку на билет
                     </button>
 
-                    {canEditTickets && (primary.status === 'PENDING' || primary.status === 'BOOKED') && (
+                    {canEditTickets && ownsVenue(primary.venueId) && (primary.status === 'PENDING' || primary.status === 'BOOKED') && (
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleTicketStatus(primary.id, 'CONFIRMED')}
@@ -1305,7 +1331,7 @@ export function ManagePanel() {
                         </button>
                       </div>
                     )}
-                    {canRefundTickets && refundableTickets(group.tickets).length > 0 && (
+                    {canRefundTickets && ownsVenue(primary.venueId) && refundableTickets(group.tickets).length > 0 && (
                       <button
                         type="button"
                         onClick={() => setRefundTickets(group.tickets)}
@@ -1331,7 +1357,7 @@ export function ManagePanel() {
               onChange={e => setSelectedVenueId(e.target.value)}
             >
               <option value="">Выберите мероприятие</option>
-              {venues.map(v => (
+              {editableVenues.map(v => (
                 <option key={v.id} value={v.id}>{v.name}</option>
               ))}
             </select>
@@ -1357,6 +1383,7 @@ export function ManagePanel() {
             canEdit={canEditEvents}
             canDelete={canDeleteEvents}
             canManageGlobal={auth.admin?.isSuperAdmin ?? false}
+            ownsVenue={ownsVenue}
           />
         )}
 

@@ -11,6 +11,8 @@ interface Props {
   canEdit: boolean;
   canDelete: boolean;
   canManageGlobal: boolean;
+  /** False for events visible through events.viewall but owned by someone else. */
+  ownsVenue: (venueId: string) => boolean;
 }
 
 const GLOBAL_SCOPE = 'global';
@@ -72,7 +74,7 @@ function freshForm() {
   return { ...emptyForm, startsAt: localDateInput(new Date()) };
 }
 
-export function PromosTab({ venues, canEdit, canDelete, canManageGlobal }: Props) {
+export function PromosTab({ venues, canEdit: canEditAny, canDelete: canDeleteAny, canManageGlobal, ownsVenue }: Props) {
   const [venueId, setVenueId] = useState('');
   const [promos, setPromos] = useState<PromoCode[]>([]);
   const [loading, setLoading] = useState(false);
@@ -83,6 +85,9 @@ export function PromosTab({ venues, canEdit, canDelete, canManageGlobal }: Props
   const [pendingDelete, setPendingDelete] = useState<PromoCode | null>(null);
 
   const isGlobal = venueId === GLOBAL_SCOPE;
+  const canChangeScope = isGlobal ? canManageGlobal : venueId !== '' && ownsVenue(venueId);
+  const canEdit = canEditAny && canChangeScope;
+  const canDelete = canDeleteAny && canChangeScope;
   const venue = venues.find(item => item.id === venueId);
   const currency = venue?.currency ?? '₼';
 

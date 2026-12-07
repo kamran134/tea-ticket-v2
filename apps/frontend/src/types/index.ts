@@ -57,6 +57,8 @@ export interface Venue {
   venueName: string | null;
   venueAddress: string | null;
   gridLayout: GridLayout | null;
+  /** Admin who created the event; null for legacy rows (Super Admin only). */
+  createdById: string | null;
 }
 
 export type ZoneType = 'GENERAL' | 'SEATED' | 'TABLE';

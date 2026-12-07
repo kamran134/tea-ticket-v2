@@ -89,7 +89,10 @@ AdminAuditLog                    (кто что сделал в админке)
 Формат ответа везде `{ success: boolean, data?: T, error?: string }`.
 `requireAuth` проверяет JWT и грузит `req.actor` из БД; `requirePermission('events.edit')`
 проверяет право. Super Admin проходит любую проверку прав и видит все мероприятия;
-остальные админы — только свои (`Venue.createdById`). Публичная афиша не фильтруется.
+остальные админы — только свои (`Venue.createdById`). Право `events.viewall` открывает
+чужие мероприятия только на чтение (список, билеты, чеки, промокоды, проблемные оплаты); менять
+их по-прежнему может лишь владелец или Super Admin (`services/venue-access.ts`: `loadOwnedVenue` /
+`loadReadableVenue`). Публичная афиша не фильтруется.
 
 | Метод | Путь | Auth | Комментарий |
 |---|---|---|---|

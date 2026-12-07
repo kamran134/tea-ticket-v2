@@ -23,7 +23,7 @@ import { allocateFreeTableSeats, lockSeats } from '../services/tableSeats';
 import { cartItemSchema, planCartUnits } from '../services/cart-plan';
 import { assertDiscountApplies, lockUsablePromo } from '../services/promo';
 import { quoteListPrices } from '../services/promo-pricing';
-import { loadOwnedVenue } from '../services/venue-access';
+import { loadOwnedVenue, loadReadableVenue, venueReadWhere } from '../services/venue-access';
 import type { Actor } from '../services/permissions';
 
 let emailJobProcessor: EmailJobProcessor | null = null;
@@ -130,16 +130,17 @@ ticketsRouter.get('/', requireAuth, requirePermission('tickets.view'), async (re
   try {
     const actor = actorOf(req);
     if (typeof venueId === 'string' && venueId.length > 0) {
-      await loadOwnedVenue(venueId, actor);
+      await loadReadableVenue(venueId, actor);
     }
+    const ownerWhere = venueReadWhere(actor);
     const tickets = await prisma.ticket.findMany({
       where: {
         ...(status ? { status: status as PrismaTicketStatus } : {}),
         ...(typeof venueId === 'string' && venueId.length > 0
           ? { venueId }
-          : actor.isSuperAdmin
-            ? {}
-            : { venue: { createdById: actor.id } }),
+          : 'createdById' in ownerWhere
+            ? { venue: ownerWhere }
+            : {}),
       },
       include: TICKET_PLACE_INCLUDE,
       orderBy: { createdAt: 'desc' },
@@ -621,7 +622,7 @@ ticketsRouter.get('/:id/receipt', requireAuth, requirePermission('tickets.view')
     if (!ticket) {
       return res.status(404).json({ success: false, error: 'Receipt not found' });
     }
-    await assertTicketVenueAccess(ticket, actorOf(req));
+    await loadReadableVenue(ticket.venueId, actorOf(req));
     if (!ticket.receiptLink) {
       return res.status(404).json({ success: false, error: 'Receipt not found' });
     }

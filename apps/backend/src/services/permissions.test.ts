@@ -48,8 +48,8 @@ describe('can()', () => {
 });
 
 describe('permission catalog', () => {
-  it('has 19 codes and every code is resource.action', () => {
-    expect(PERMISSION_CODES).toHaveLength(19);
+  it('has 20 codes and every code is resource.action', () => {
+    expect(PERMISSION_CODES).toHaveLength(20);
     for (const code of PERMISSION_CODES) {
       expect(code).toMatch(/^[a-z]+\.[a-z]+$/);
     }
