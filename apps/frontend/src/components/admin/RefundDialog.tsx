@@ -57,14 +57,14 @@ export function RefundDialog({ tickets, currency, onClose, onRefunded }: RefundD
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" onClick={submitting ? undefined : onClose} />
-      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4" data-testid="refund-dialog">
+      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-sm max-h-[calc(100dvh-2rem)] flex flex-col p-6 gap-4" data-testid="refund-dialog">
         <h3 className="text-lg font-semibold text-gray-800">Возврат денег</h3>
         <p className="text-sm text-gray-600">
           Сумма вернётся на карту, которой оплатили заказ.
           {refundable.length > 1 && ' Снимите отметку, чтобы вернуть только часть группы.'}
         </p>
 
-        <div className="space-y-2">
+        <div className="space-y-2 min-h-0 overflow-y-auto overscroll-contain -mr-2 pr-2">
           {refundable.map(t => (
             <label key={t.id} className="flex items-start gap-2 text-sm text-gray-800">
               <input
