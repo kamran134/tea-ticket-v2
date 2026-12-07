@@ -8,6 +8,8 @@ interface Props {
   slug: string;
   /** Null for an announced (SOON) event without a date yet. */
   date: string | null;
+  /** Announced event: date and place are not public yet, a placeholder line replaces them. */
+  soon: boolean;
   /** "Hall, address, city" — whatever is known. */
   place?: string;
   posterImage: string | null;
@@ -27,6 +29,7 @@ export function EventPoster({
   name,
   slug,
   date,
+  soon,
   place,
   posterImage,
   ageRating,
@@ -67,11 +70,15 @@ export function EventPoster({
             </span>
           )}
         </div>
-        <p className="mt-1.5 text-sm sm:text-base text-white/90">
-          {date ? formatEventDateTime(date) : t('common.soon')}
-        </p>
-        {place && (
-          <p className="mt-0.5 text-sm text-white/85">{place}</p>
+        {soon || !date ? (
+          <p className="mt-1.5 text-sm sm:text-base text-white/90">{t('register.soonDetails')}</p>
+        ) : (
+          <>
+            <p className="mt-1.5 text-sm sm:text-base text-white/90">{formatEventDateTime(date)}</p>
+            {place && (
+              <p className="mt-0.5 text-sm text-white/85">{place}</p>
+            )}
+          </>
         )}
         {priceLabel && (
           <p className="mt-1 text-sm sm:text-base font-semibold text-white/95">

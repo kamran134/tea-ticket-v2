@@ -348,6 +348,7 @@ export function RegisterForm({ slug }: Props) {
         name={venue.name}
         slug={venue.slug}
         date={venue.date}
+        soon={venue.soon}
         place={place}
         posterImage={effectivePosterSrc(venue)}
         ageRating={venue.ageRating}

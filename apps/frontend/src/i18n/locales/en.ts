@@ -101,6 +101,7 @@ const en = {
     consentRequired: 'Please accept the terms to buy a ticket',
     buy: 'Buy',
     priceFrom: 'from {{price}}',
+    soonDetails: 'Date and venue will be announced soon',
     tableTitle: 'Table {{number}}',
     registerError: 'Registration error',
     promoLabel: 'Promo code',

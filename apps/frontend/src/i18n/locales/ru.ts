@@ -103,6 +103,7 @@ const ru = {
     consentRequired: 'Чтобы купить билет, примите условия',
     buy: 'Купить',
     priceFrom: 'от {{price}}',
+    soonDetails: 'Дата и место проведения скоро будут опубликованы',
     tableTitle: 'Стол {{number}}',
     registerError: 'Ошибка при регистрации',
     promoLabel: 'Промокод',
