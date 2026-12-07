@@ -1,5 +1,5 @@
 import { effectivePosterSrc } from '../lib/posters';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { api, ApiError } from '../services/api';
 import type { Venue, Ticket, TicketStatus, TicketEmailDeliveryStatus, PermissionCode } from '../types';
 import { formatPrice } from '../types';
@@ -70,6 +70,18 @@ const PURCHASE_TIME_FORMAT = new Intl.DateTimeFormat('ru-RU', {
 
 function formatPurchaseTime(iso: string): string {
   return PURCHASE_TIME_FORMAT.format(new Date(iso));
+}
+
+/** The next dated event that has not started yet; '' when there is none. */
+function nearestUpcomingVenueId(venues: Venue[]): string {
+  const now = Date.now();
+  let best: { id: string; time: number } | null = null;
+  for (const venue of venues) {
+    if (!venue.date) continue;
+    const time = new Date(venue.date).getTime();
+    if (time >= now && (!best || time < best.time)) best = { id: venue.id, time };
+  }
+  return best?.id ?? '';
 }
 
 const TICKET_FILTERS: { value: TicketFilter; label: string }[] = [
@@ -368,7 +380,7 @@ export function ManagePanel() {
 
   // Tickets
   const [allTickets, setAllTickets] = useState<Ticket[]>([]);
-  const [ticketFilter, setTicketFilter] = useState<TicketFilter>('BOOKED');
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>('ALL');
   const [filterVenueId, setFilterVenueId] = useState('');
   const [ticketsLoading, setTicketsLoading] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
@@ -382,7 +394,11 @@ export function ManagePanel() {
 
   useEffect(() => {
     if (!authenticated) return;
-    api.getVenues({ all: true }).then(setVenues);
+    api.getVenues({ all: true }).then(list => {
+      setVenues(list);
+      // Preselect the nearest event once; a choice the admin already made wins.
+      setFilterVenueId(current => current || nearestUpcomingVenueId(list));
+    });
   }, [authenticated]);
 
   // Auto-suggest a slug from name+date until the admin edits it by hand
@@ -407,12 +423,20 @@ export function ManagePanel() {
 
   const [paymentIssuesKey, setPaymentIssuesKey] = useState(0);
 
+  // Only the latest request may write the list: switching the event filter
+  // while an older request is in flight must not show the previous event.
+  const ticketsRequestRef = useRef(0);
   const loadTickets = () => {
+    const requestId = ++ticketsRequestRef.current;
     setTicketsLoading(true);
     setPaymentIssuesKey(k => k + 1);
     api.getTickets(filterVenueId || undefined)
-      .then(setAllTickets)
-      .finally(() => setTicketsLoading(false));
+      .then(tickets => {
+        if (requestId === ticketsRequestRef.current) setAllTickets(tickets);
+      })
+      .finally(() => {
+        if (requestId === ticketsRequestRef.current) setTicketsLoading(false);
+      });
   };
 
   useEffect(() => {
