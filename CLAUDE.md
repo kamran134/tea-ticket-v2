@@ -120,7 +120,7 @@ AdminAuditLog                    (кто что сделал в админке)
 | GET | `/api/tickets/:id/pdf` | — | PDF-билет (`services/ticket-pdf.ts`, pdfkit + DejaVu); только если в заказе есть CONFIRMED. Тот же PDF вкладывается в письмо |
 | GET | `/api/tickets?status&venueId` | `tickets.view` | только билеты своих мероприятий |
 | PATCH | `/api/tickets/:id/status` | `tickets.edit` | подтверждение/отклонение — **на всю группу**; чужое мероприятие → 403 |
-| POST | `/api/tickets/:id/checkin`, `/group/:groupId/checkin` | `tickets.checkin` | Super Admin — любой билет, остальные — только свои события |
+| POST | `/api/tickets/:id/checkin`, `/group/:groupId/checkin` | `tickets.checkin` | любое мероприятие, без проверки владельца: контролёр на входе не автор события |
 | DELETE | `/api/tickets/:id` | `tickets.delete` | только билеты своих мероприятий |
 | GET/POST/DELETE | `/api/grid-templates` | `events.view` / `events.create` / `events.delete` | шаблоны схем залов |
 | GET | `/buy` (не под `/api`, nginx фронта проксирует) | — | ссылка «Купить билет» для сторонних сайтов: 302 на `/e/:slug`, если на афише ровно одно мероприятие (SOON считаются), иначе на `/`; query-string сохраняется, `no-store` |

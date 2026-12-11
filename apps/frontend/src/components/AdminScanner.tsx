@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { api } from '../services/api';
+import { api, ApiError } from '../services/api';
 import type { PublicTicket } from '../types';
 import { guestState, scanVerdict, type GuestState, type ScanVerdict } from '../lib/scanVerdict';
 import { ThemeToggle } from './ThemeToggle';
@@ -34,6 +34,20 @@ const VERDICT_MESSAGE: Record<Exclude<ScanVerdict['kind'], 'admit'>, string> = {
   unconfirmed: 'Билет не подтверждён',
   invalid: 'Билет недействителен',
 };
+
+const CHECKIN_ERROR_MESSAGE: Record<string, string> = {
+  TICKET_NOT_CONFIRMED: 'Билет не подтверждён — вход невозможен',
+  TICKET_ALREADY_CHECKED_IN: 'Этот гость уже прошёл',
+  TICKET_NOT_FOUND: 'Билет не найден',
+  FORBIDDEN: 'Нет права отмечать вход',
+};
+
+function checkinErrorMessage(err: unknown): string {
+  const known = err instanceof ApiError ? CHECKIN_ERROR_MESSAGE[err.code] : undefined;
+  if (known) return known;
+  const detail = err instanceof Error && err.message ? `: ${err.message}` : '';
+  return `Ошибка при регистрации${detail}`;
+}
 
 export function AdminScanner() {
   const auth = useAdminAuth();
@@ -150,16 +164,24 @@ export function AdminScanner() {
       }
       setTicket(updated);
       showMessage(`Вход разрешён ✓ (${admittedCount} чел.)`, 'success');
+    } catch (err) {
+      showMessage(checkinErrorMessage(err), 'error');
+      return;
+    } finally {
+      setConfirming(false);
+    }
 
+    // The venue counter is a bonus: it needs tickets.view on this event, and failing to
+    // load it must never look like a failed check-in.
+    if (!auth.can('tickets.view')) return;
+    try {
       const venueTickets = await api.getTickets(ticket.venueId, 'CONFIRMED');
       setStats({
         purchased: venueTickets.length,
         checkedIn: venueTickets.filter(t => t.checkedIn).length,
       });
     } catch {
-      showMessage('Ошибка при регистрации', 'error');
-    } finally {
-      setConfirming(false);
+      setStats(null);
     }
   };
 

@@ -672,6 +672,12 @@ ticketsRouter.get('/:id/receipt', requireAuth, requirePermission('tickets.view')
   }
 });
 
+/*
+ * CHECKIN_ACCESS_NOTE: door staff are not event owners. `tickets.checkin` alone lets them
+ * admit guests to any event, which is why both check-in routes skip the ownership check the
+ * other ticket actions use. Every other change to a ticket still needs owner access.
+ */
+
 // POST /api/tickets/:id/checkin
 ticketsRouter.post('/:id/checkin', requireAuth, requirePermission('tickets.checkin'), async (req, res) => {
   try {
@@ -679,7 +685,7 @@ ticketsRouter.post('/:id/checkin', requireAuth, requirePermission('tickets.check
     if (!ticket) {
       return fail(res, 404, ErrorCodes.TICKET_NOT_FOUND, 'Ticket not found');
     }
-    await assertTicketVenueAccess(ticket, actorOf(req));
+    // No event-ownership check here: see CHECKIN_ACCESS_NOTE.
     if (ticket.status !== 'CONFIRMED') {
       return fail(res, 409, ErrorCodes.TICKET_NOT_CONFIRMED, 'Ticket is not confirmed');
     }
@@ -716,7 +722,7 @@ ticketsRouter.post('/group/:groupId/checkin', requireAuth, requirePermission('ti
     if (!members.length) {
       return fail(res, 404, ErrorCodes.TICKET_NOT_FOUND, 'Group not found');
     }
-    await assertTicketVenueAccess(members[0], actorOf(req));
+    // No event-ownership check here: see CHECKIN_ACCESS_NOTE.
     const targets = members.filter(m => parsed.data.personIds.includes(m.id));
     if (targets.length === 0) {
       return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'No matching tickets in group');
