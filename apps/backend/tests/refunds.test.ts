@@ -132,6 +132,21 @@ describe('ticket refunds', () => {
     expect(ticket.status).toBe('CONFIRMED');
   });
 
+  it('refunds a ticket already used for entry once the admin confirms it explicitly', async () => {
+    const { ticketIds } = await paidGroup();
+    await prisma.ticket.update({ where: { id: ticketIds[0] }, data: { checkedIn: true } });
+
+    await request(app)
+      .post(`/api/tickets/${ticketIds[0]}/refund`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ticketIds: [ticketIds[0]], allowCheckedIn: true })
+      .expect(200);
+
+    const ticket = await prisma.ticket.findUniqueOrThrow({ where: { id: ticketIds[0] } });
+    expect(ticket.status).toBe('REFUNDED');
+    expect(ticket.checkedIn).toBe(true);
+  });
+
   it('refuses a second refund of the same ticket', async () => {
     const { ticketIds } = await paidGroup();
     await refund(ticketIds[0], [ticketIds[0]]).expect(200);

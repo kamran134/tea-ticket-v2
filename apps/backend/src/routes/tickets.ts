@@ -827,6 +827,8 @@ ticketsRouter.delete('/:id', requireAuth, requirePermission('tickets.delete'), a
 // from a group is a partial refund of that card payment.
 const refundSchema = z.object({
   ticketIds: z.array(z.string().min(1)).min(1).max(50),
+  // Guests who already came in are refunded only on an explicit second confirmation.
+  allowCheckedIn: z.boolean().optional(),
 });
 
 ticketsRouter.post('/:id/refund', requireAuth, requirePermission('tickets.refund'), async (req, res) => {
@@ -859,7 +861,8 @@ ticketsRouter.post('/:id/refund', requireAuth, requirePermission('tickets.refund
       return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Платежи не настроены');
     }
 
-    const result = await paymentService.refundTickets(uniqueIds, actorOf(req).id);
+    const allowCheckedIn = parsed.data.allowCheckedIn === true;
+    const result = await paymentService.refundTickets(uniqueIds, actorOf(req).id, { allowCheckedIn });
     await recordAudit({
       action: AuditActions.TICKET_REFUND,
       actor: actorOf(req),
@@ -871,6 +874,7 @@ ticketsRouter.post('/:id/refund', requireAuth, requirePermission('tickets.refund
         amount: result.amount,
         partial: result.partial,
         venueId: anchor.venueId,
+        checkedInTicketIds: targets.filter(t => t.checkedIn).map(t => t.id),
       },
     });
     return res.json({ success: true, data: result });
@@ -889,6 +893,25 @@ const statusSchema = z.object({
   status: z.enum(['CONFIRMED', 'REJECTED']),
 });
 
+/**
+ * Why a whole checkout may not be rejected right now, or null.
+ * Card money must go back through a refund so the bank charge keeps its trail, and a guest
+ * who is already inside cannot be "unadmitted" by a status change.
+ */
+async function rejectionBlocker(
+  db: Prisma.TransactionClient,
+  checkoutId: string,
+  group: { checkedIn: boolean }[],
+): Promise<AppError | null> {
+  if (group.some(t => t.checkedIn)) {
+    return new AppError(ErrorCodes.TICKET_ALREADY_CHECKED_IN, 'Гость по этому билету уже прошёл — изменить статус нельзя', 409);
+  }
+  if ((await checkoutsHoldingCardMoney(db, [checkoutId])).size > 0) {
+    return new AppError(ErrorCodes.TICKET_PAID, 'Билет оплачен картой — сначала верните деньги', 409);
+  }
+  return null;
+}
+
 ticketsRouter.patch('/:id/status', requireAuth, requirePermission('tickets.edit'), async (req, res) => {
   const parsed = statusSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -906,17 +929,25 @@ ticketsRouter.patch('/:id/status', requireAuth, requirePermission('tickets.edit'
 
   try {
     if (parsed.data.status === 'REJECTED') {
-      const ticket = await prisma.ticket.findUnique({ where: { id: req.params.id } });
-      if (!ticket) {
-        return res.status(404).json({ success: false, error: 'Ticket not found' });
-      }
-      await assertTicketVenueAccess(ticket, actorOf(req));
-      const updateFilter = ticket.groupId ? { groupId: ticket.groupId } : { id: ticket.id };
-      await prisma.ticket.updateMany({
-        where: updateFilter,
-        data: { status: 'REJECTED' },
+      const updated = await prisma.$transaction(async tx => {
+        const ticket = await tx.ticket.findUnique({ where: { id: req.params.id } });
+        if (!ticket) {
+          throw new AppError(ErrorCodes.TICKET_NOT_FOUND, 'Ticket not found', 404);
+        }
+        await assertTicketVenueAccess(ticket, actorOf(req));
+
+        const checkoutId = ticket.groupId ?? ticket.id;
+        // Lock the checkout's payments so a late bank confirmation or a refund cannot
+        // interleave with the money check below.
+        await tx.$queryRaw`SELECT id FROM "Payment" WHERE "checkoutId" = ${checkoutId} FOR UPDATE`;
+        const updateFilter = ticket.groupId ? { groupId: ticket.groupId } : { id: ticket.id };
+        const group = await tx.ticket.findMany({ where: updateFilter, select: { checkedIn: true } });
+        const blocked = await rejectionBlocker(tx, checkoutId, group);
+        if (blocked) throw blocked;
+
+        await tx.ticket.updateMany({ where: updateFilter, data: { status: 'REJECTED' } });
+        return tx.ticket.findUnique({ where: { id: req.params.id } });
       });
-      const updated = await prisma.ticket.findUnique({ where: { id: req.params.id } });
       await auditStatusChange();
       return res.json({ success: true, data: updated });
     }

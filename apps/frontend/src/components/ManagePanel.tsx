@@ -114,8 +114,9 @@ const EMAIL_STATUS_STYLE: Record<TicketEmailDeliveryStatus, { label: string; cla
   FAILED:     { label: 'Ошибка email',        className: 'text-red-700' },
 };
 
+/** Confirmed tickets, including guests who already came in (refunded on a second confirmation). */
 function refundableTickets(tickets: Ticket[]): Ticket[] {
-  return tickets.filter(t => t.status === 'CONFIRMED' && !t.checkedIn);
+  return tickets.filter(t => t.status === 'CONFIRMED');
 }
 
 function groupBadge(tickets: Ticket[]): { label: string; className: string } {

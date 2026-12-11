@@ -119,7 +119,7 @@ describe('Venue ownership', () => {
     expect(asSuper.body.data.name).toBe('Owned by Super');
   });
 
-  it('scopes tickets list and checkin to the event owner', async () => {
+  it('scopes the tickets list to the event owner, but not door check-in', async () => {
     await seedSystemRoles(prisma);
     const managerA = await seedAdminUser(prisma, {
       email: 'a@test.local',
@@ -155,10 +155,12 @@ describe('Venue ownership', () => {
     const listAll = await request(app).get('/api/tickets').set(auth(superAdmin.token)).expect(200);
     expect(listAll.body.data.map((t: { id: string }) => t.id)).toEqual([ticketId]);
 
-    const checkinDenied = await request(app)
+    // Door staff are not event owners: tickets.checkin works on any event, so manager B
+    // gets past access control and is stopped only by the ticket itself (still unpaid).
+    const checkinOtherEvent = await request(app)
       .post(`/api/tickets/${ticketId}/checkin`)
       .set(auth(managerB.token));
-    expectError(checkinDenied, 403, ErrorCodes.FORBIDDEN);
+    expectError(checkinOtherEvent, 409, ErrorCodes.TICKET_NOT_CONFIRMED);
 
     const zoneDenied = await request(app)
       .post('/api/zones')

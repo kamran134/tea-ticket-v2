@@ -699,7 +699,12 @@ export class PaymentService {
    * the refund. An unknown outcome leaves it PENDING, which blocks another refund
    * of the payment until reconcilePendingRefunds() settles it from the bank's data.
    */
-  async refundTickets(ticketIds: string[], actorId: string | null = null): Promise<RefundResult> {
+  async refundTickets(
+    ticketIds: string[],
+    actorId: string | null = null,
+    /** The admin confirmed a second time that guests who already came in still get their money back. */
+    options: { allowCheckedIn?: boolean } = {},
+  ): Promise<RefundResult> {
     const uniqueIds = [...new Set(ticketIds)].sort();
     if (uniqueIds.length === 0) {
       throw new PaymentError(400, 'Не выбраны билеты для возврата', ErrorCodes.VALIDATION_ERROR);
@@ -749,17 +754,17 @@ export class PaymentService {
         if ((ticket.groupId ?? ticket.id) !== checkoutId) {
           throw new PaymentError(400, 'Билеты должны быть из одного заказа', ErrorCodes.VALIDATION_ERROR);
         }
-        if (ticket.checkedIn) {
+        if (ticket.checkedIn && !options.allowCheckedIn) {
           throw new PaymentError(
             409,
-            'По этому билету уже прошли — возврат недоступен',
+            'Гость по этому билету уже прошёл на концерт — подтвердите возврат ещё раз',
             ErrorCodes.TICKET_ALREADY_CHECKED_IN,
           );
         }
         if (ticket.status !== 'CONFIRMED') {
           throw new PaymentError(
             409,
-            'Вернуть можно только подтверждённый билет, по которому ещё не прошли',
+            'Вернуть можно только подтверждённый билет',
             ErrorCodes.REFUND_NOT_ALLOWED,
           );
         }

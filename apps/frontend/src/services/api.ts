@@ -509,11 +509,13 @@ export const api = {
   async refundTickets(
     id: string,
     ticketIds: string[],
+    /** Set only after the admin confirmed refunding guests who already came in. */
+    allowCheckedIn = false,
   ): Promise<{ amount: string; partial: boolean; ticketIds: string[] }> {
     return request(`/api/tickets/${encodeURIComponent(id)}/refund`, {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({ ticketIds }),
+      body: JSON.stringify({ ticketIds, allowCheckedIn }),
     });
   },
 

@@ -24,6 +24,17 @@ export async function enqueueTicketConfirmedEmail(
     return { status: 'skipped', reason: 'no_email' };
   }
 
+  // Look first: a duplicate INSERT inside a Postgres transaction aborts the whole transaction,
+  // so the P2002 catch below cannot save a re-confirmation (rejected/unconfirmed, then
+  // confirmed again). The catch stays for the rare concurrent race.
+  const existing = await tx.emailJob.findUnique({
+    where: { type_checkoutId: { type: 'TICKET_CONFIRMED', checkoutId } },
+    select: { id: true },
+  });
+  if (existing) {
+    return { status: 'exists' };
+  }
+
   try {
     const job = await tx.emailJob.create({
       data: {
