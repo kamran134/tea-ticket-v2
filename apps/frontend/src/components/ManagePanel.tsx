@@ -965,6 +965,15 @@ export function ManagePanel() {
                               />
                               SOON: дата и место пока неизвестны
                             </label>
+                            <label className="flex items-center gap-2 text-sm text-gray-700">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4"
+                                checked={editVenueSalesDisabled}
+                                onChange={e => setEditVenueSalesDisabled(e.target.checked)}
+                              />
+                              Без продажи билетов: только описание и контакты заведения
+                            </label>
                             <VenueDateTimeFields
                               date={editVenueDate}
                               time={editVenueTime}
@@ -992,15 +1001,6 @@ export function ManagePanel() {
                                 </option>
                               ))}
                             </select>
-                            <label className="flex items-center gap-2 text-sm text-gray-700">
-                              <input
-                                type="checkbox"
-                                className="h-4 w-4"
-                                checked={editVenueSalesDisabled}
-                                onChange={e => setEditVenueSalesDisabled(e.target.checked)}
-                              />
-                              Без продажи билетов: только описание и контакты заведения
-                            </label>
                             <div className="flex gap-2 pt-1">
                               <button
                                 type="button"
