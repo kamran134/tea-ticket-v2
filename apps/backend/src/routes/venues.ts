@@ -15,6 +15,7 @@ import { expireStaleBookings } from '../services/booking-expiry';
 import { syncSeatsForZoneTables, toSeatDto } from '../services/tableSeats';
 import { resolveZoneTableNumbers } from '../services/tableNumbers';
 import { normalizeDescription } from '../lib/sanitizeDescription';
+import { upcomingVenueWhere } from '../services/afisha';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -35,7 +36,7 @@ venuesRouter.get('/', async (req, res) => {
       const ownerFilter = all ? venueReadWhere(actorOf(req)) : {};
       const venues = await prisma.venue.findMany({
         where: upcoming
-          ? { active: true, OR: [{ date: { gte: new Date() } }, { soon: true }] }
+          ? upcomingVenueWhere()
           : (all ? ownerFilter : { active: true }),
         // Announced events have no date, so they go after the dated ones.
         orderBy: upcoming ? { date: { sort: 'asc', nulls: 'last' } } : { date: 'desc' },

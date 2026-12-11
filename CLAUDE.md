@@ -120,6 +120,7 @@ AdminAuditLog                    (кто что сделал в админке)
 | POST | `/api/tickets/:id/checkin`, `/group/:groupId/checkin` | `tickets.checkin` | Super Admin — любой билет, остальные — только свои события |
 | DELETE | `/api/tickets/:id` | `tickets.delete` | только билеты своих мероприятий |
 | GET/POST/DELETE | `/api/grid-templates` | `events.view` / `events.create` / `events.delete` | шаблоны схем залов |
+| GET | `/buy` (не под `/api`, nginx фронта проксирует) | — | ссылка «Купить билет» для сторонних сайтов: 302 на `/e/:slug`, если на афише ровно одно мероприятие (SOON считаются), иначе на `/`; query-string сохраняется, `no-store` |
 | GET | `/api/seo/{head,body}/<uri>`, `/api/seo/sitemap.xml` | — | SSI-фрагменты для `index.html`: title/meta/canonical/OG/JSON-LD и текст страницы (`services/seo`) |
 
 ## Ключевые компоненты фронта

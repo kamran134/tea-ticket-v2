@@ -19,6 +19,7 @@ import { createResendWebhookHandler } from './routes/resend-webhooks';
 import { createResendInboundWebhookHandler } from './routes/resend-inbound';
 import { inboundEmailsRouter } from './routes/inbound-emails';
 import { seoRouter } from './routes/seo';
+import { buyRouter } from './routes/buy';
 import { mockPaymentsRouter } from './routes/mock-payments';
 import { testRouter } from './routes/test';
 import { isTestMode } from './errors';
@@ -121,6 +122,7 @@ export function createApp(options?: {
   app.use('/api/promo-codes', promoCodesRouter);
   app.use('/api/payments', paymentsRouter(paymentService));
   app.use('/api/seo', seoRouter);
+  app.use('/buy', buyRouter);
 
   // /api/test seeds and wipes data, so it is gated twice: the router itself 404s unless
   // TEST_MODE is on, and outside TEST_MODE it is never mounted in the first place. The
