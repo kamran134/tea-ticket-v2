@@ -238,7 +238,9 @@ export const api = {
 
   async updateVenue(id: string, data: {
     name?: string;
-    date?: string;
+    /** Null clears the date of an announced (SOON) event. */
+    date?: string | null;
+    soon?: boolean;
     salesDisabled?: boolean;
     description?: string | null;
     descriptionAz?: string | null;

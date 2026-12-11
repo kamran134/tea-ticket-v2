@@ -68,7 +68,7 @@ const en = {
     pastTitle: 'This concert has passed',
     pastHint: 'This concert has already taken place. Tickets for upcoming concerts are on the events page.',
     salesDisabledTitle: 'Tickets are sold by the venue',
-    salesDisabledHint: 'Tickets for this concert are not sold on our site. Booking contacts are in the description above.',
+    salesDisabledHint: 'Booking contacts for this concert are in the description above.',
     notFoundTitle: 'Event not found',
     notFoundHint: 'The link may be outdated or the event has already passed.',
     seats: 'Seats',

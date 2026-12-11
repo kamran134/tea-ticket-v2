@@ -374,6 +374,7 @@ export function ManagePanel() {
   const [editVenueDescriptions, setEditVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [editVenueAgeRating, setEditVenueAgeRating] = useState('');
   const [editVenueSalesDisabled, setEditVenueSalesDisabled] = useState(false);
+  const [editVenueSoon, setEditVenueSoon] = useState(false);
   const [editVenuePlace, setEditVenuePlace] = useState<VenuePlace>(() => emptyVenuePlace());
   const [savingVenueEdit, setSavingVenueEdit] = useState(false);
 
@@ -498,18 +499,23 @@ export function ManagePanel() {
     });
     setEditVenueAgeRating(v.ageRating ?? '');
     setEditVenueSalesDisabled(v.salesDisabled);
+    setEditVenueSoon(v.soon);
     setEditVenuePlace(venuePlaceFromVenue(v));
   };
 
   const saveVenueEdit = async (id: string) => {
     const current = venues.find(v => v.id === id);
     const hasDate = Boolean(editVenueDate && editVenueTime);
-    // A dated event must keep its date; an announced one may stay without it.
-    if (!editVenueName.trim() || (!hasDate && current?.date)) return;
+    if (!editVenueName.trim()) return;
+    // An announcement (SOON) has no date; a normal event must have one.
+    if (!editVenueSoon && !hasDate) {
+      toast.error('Укажите дату и время или отметьте SOON');
+      return;
+    }
     const unchangedSlot = current?.date
       ? editVenueDate === toDateInputValue(current.date) && editVenueTime === toTimeInputValue(current.date)
       : false;
-    if (hasDate && !unchangedSlot && !isEventSlotAllowed(editVenueDate, editVenueTime)) {
+    if (!editVenueSoon && !unchangedSlot && !isEventSlotAllowed(editVenueDate, editVenueTime)) {
       toast.error(EVENT_SLOT_RANGE_ERROR);
       return;
     }
@@ -517,7 +523,8 @@ export function ManagePanel() {
     try {
       const updated = await api.updateVenue(id, {
         name: editVenueName.trim(),
-        ...(hasDate ? { date: toIsoFromDateAndTime(editVenueDate, editVenueTime) } : {}),
+        soon: editVenueSoon,
+        date: editVenueSoon ? null : toIsoFromDateAndTime(editVenueDate, editVenueTime),
         ...venueDescriptionsPayload(editVenueDescriptions),
         ageRating: editVenueAgeRating || null,
         salesDisabled: editVenueSalesDisabled,
@@ -949,13 +956,23 @@ export function ManagePanel() {
                               value={editVenueName}
                               onChange={e => setEditVenueName(e.target.value)}
                             />
+                            <label className="flex items-center gap-2 text-sm text-gray-700">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4"
+                                checked={editVenueSoon}
+                                onChange={e => setEditVenueSoon(e.target.checked)}
+                              />
+                              SOON: дата и место пока неизвестны
+                            </label>
                             <VenueDateTimeFields
                               date={editVenueDate}
                               time={editVenueTime}
                               onDateChange={setEditVenueDate}
                               onTimeChange={setEditVenueTime}
                               className={DATE_TIME_INPUT_CLASS_COMPACT}
-                              required={Boolean(v.date)}
+                              required={!editVenueSoon}
+                              disabled={editVenueSoon}
                             />
                             <VenuePlaceFields value={editVenuePlace} onChange={setEditVenuePlace} compact />
                             <VenueDescriptionFields

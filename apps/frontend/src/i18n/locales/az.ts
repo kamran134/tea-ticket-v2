@@ -68,7 +68,7 @@ const az = {
     pastTitle: 'Konsert keçib',
     pastHint: 'Bu konsert artıq keçirilib. Yaxın konsertlərin biletləri — afişada.',
     salesDisabledTitle: 'Biletləri məkan satır',
-    salesDisabledHint: 'Bu konsertin biletləri saytımızda satılmır. Rezervasiya üçün əlaqə məlumatları yuxarıdakı təsvirdədir.',
+    salesDisabledHint: 'Bu konsert üçün rezervasiya əlaqələri yuxarıdakı təsvirdədir.',
     notFoundTitle: 'Tədbir tapılmadı',
     notFoundHint: 'Link köhnəlmiş ola bilər və ya tədbir artıq keçib.',
     seats: 'Yerlər',

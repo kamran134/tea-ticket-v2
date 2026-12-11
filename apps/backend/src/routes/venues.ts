@@ -215,11 +215,28 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
   const normalizedAgeRating = normalizeAgeRating(ageRating);
   try {
     await loadOwnedVenue(req.params.id, actorOf(req));
+
+    // SOON and a date are mutually exclusive: an announcement has no date, and a normal
+    // event must have one. Resolve the pair against the stored values when only one changes.
+    let schedule: { soon?: boolean; date?: Date | null } = {};
+    if (rest.soon !== undefined || date !== undefined) {
+      const stored = await prisma.venue.findUniqueOrThrow({
+        where: { id: req.params.id },
+        select: { soon: true, date: true },
+      });
+      const nextDate = date === undefined ? stored.date : date === null ? null : new Date(date);
+      const nextSoon = rest.soon ?? (date ? false : stored.soon);
+      if (!nextSoon && !nextDate) {
+        return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'Укажите дату мероприятия или отметьте SOON');
+      }
+      schedule = { soon: nextSoon, date: nextSoon ? null : nextDate };
+    }
+
     const venue = await prisma.venue.update({
       where: { id: req.params.id },
       data: {
         ...rest,
-        ...(date !== undefined && { date: date === null ? null : new Date(date) }),
+        ...schedule,
         ...(normalizedSlug !== undefined && { slug: normalizedSlug }),
         ...(normalizedDescription !== undefined && { description: normalizedDescription }),
         ...(normalizedDescriptionAz !== undefined && { descriptionAz: normalizedDescriptionAz }),
