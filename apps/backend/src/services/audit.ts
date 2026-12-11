@@ -30,6 +30,8 @@ export const AuditActions = {
   TICKET_STATUS: 'tickets.status',
   TICKET_REFUND: 'tickets.refund',
   TICKET_DELETE: 'tickets.delete',
+  CHECKIN_PASS_CREATE: 'checkin_passes.create',
+  CHECKIN_PASS_REVOKE: 'checkin_passes.revoke',
 } as const;
 
 export type AuditAction = (typeof AuditActions)[keyof typeof AuditActions];

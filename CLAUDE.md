@@ -38,7 +38,7 @@
 | `/privacy-policy`, `/terms`, `/refund-policy`, `/about` | `index.html` | `LegalPage` | все |
 | `/ticket?id=...` | `ticket.html` | `TicketView` | покупатель |
 | `/manage` | `manage.html` | `ManagePanel` | админ |
-| `/admin` | `admin.html` | `AdminScanner` | админ на входе |
+| `/admin` | `admin.html` | `AdminScanner` | админ на входе или контролёр по ссылке `/admin?pass=…`; устанавливается как PWA |
 
 Публичный `index.html` собирается nginx'ом через SSI: `<head>` и содержимое `#root` приходят
 с бэкенда (`/api/seo/...`), поэтому боты без JS видят реальный текст. Языковые версии —
@@ -61,6 +61,7 @@ GridTemplate (глобальный, не привязан к Venue)
 AdminUser ──< AdminRole          (одна роль на пользователя, permissions String[])
       └────< Venue               (createdById, onDelete SetNull)
 AdminAuditLog                    (кто что сделал в админке)
+CheckinPass >── Venue            (ссылка контролёра: sha256 секрета, сгорает в полночь дня события)
 ```
 
 - `Venue.gridLayout: Json` — `{ rows, cols, cells: string[][] }`, **главный источник правды
@@ -120,7 +121,9 @@ AdminAuditLog                    (кто что сделал в админке)
 | GET | `/api/tickets/:id/pdf` | — | PDF-билет (`services/ticket-pdf.ts`, pdfkit + DejaVu); только если в заказе есть CONFIRMED. Тот же PDF вкладывается в письмо |
 | GET | `/api/tickets?status&venueId` | `tickets.view` | только билеты своих мероприятий |
 | PATCH | `/api/tickets/:id/status` | `tickets.edit` | подтверждение/отклонение — **на всю группу**; чужое мероприятие → 403 |
-| POST | `/api/tickets/:id/checkin`, `/group/:groupId/checkin` | `tickets.checkin` | любое мероприятие, без проверки владельца: контролёр на входе не автор события |
+| POST | `/api/tickets/:id/checkin`, `/group/:groupId/checkin` | `tickets.checkin` или `X-Checkin-Pass` | админ — любое мероприятие без проверки владельца; ссылка контролёра — только своё (`middleware/checkin-access.ts`) |
+| GET | `/api/checkin/session`, `/api/checkin/stats?venueId` | `tickets.checkin` или `X-Checkin-Pass` | кто сканирует и счётчик куплено/прошло для сканера |
+| GET/POST/DELETE | `/api/venues/:venueId/checkin-passes[/:passId]` | `events.edit`, только своё | ссылки контролёров: секрет отдаётся один раз при создании, DELETE = отзыв |
 | DELETE | `/api/tickets/:id` | `tickets.delete` | только билеты своих мероприятий |
 | GET/POST/DELETE | `/api/grid-templates` | `events.view` / `events.create` / `events.delete` | шаблоны схем залов |
 | GET | `/buy` (не под `/api`, nginx фронта проксирует) | — | ссылка «Купить билет» для сторонних сайтов: 302 на `/e/:slug`, если на афише ровно одно мероприятие (SOON считаются), иначе на `/`; query-string сохраняется, `no-store` |
@@ -152,3 +155,16 @@ Env — по `.env.example`. Первый Super Admin создаётся при 
 
 Тестов, ESLint и Prettier в проекте **нет** — `// eslint-disable-next-line` в коде ничего не
 отключает, конфига не существует.
+
+## Сканер на входе и ссылки контролёров
+
+- Владелец мероприятия в `ManagePanel` → «Ссылка контролёру» создаёт ссылку `/admin?pass=<secret>`
+  (`CheckinPassesDialog`). Контролёр открывает её — сканер работает без логина, только по этому
+  мероприятию. Ссылка многоразовая, сгорает в 00:00 (Asia/Baku) после дня мероприятия
+  (`services/checkin-pass.ts: passExpiry`), отзывается в том же окне.
+- Сканер хранит секрет в localStorage (`lib/scannerPass.ts`) и шлёт `X-Checkin-Pass`; 401 по ссылке
+  не сбрасывает админскую сессию. На iPhone установленное приложение не видит хранилище Safari —
+  для этого на экране входа есть поле «Вставьте ссылку от организатора».
+- PWA: `public/scanner.webmanifest` (scope `/admin`), `public/scanner-sw.js` (ничего не кэширует,
+  только офлайн-заглушка), иконки `public/scanner/`. Новая версия: при сборке пишется
+  `dist/version.json`, сканер опрашивает его раз в минуту и показывает «Обновить» (`UpdateBanner`).

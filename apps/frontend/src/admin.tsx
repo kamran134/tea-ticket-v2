@@ -1,4 +1,13 @@
 import { AdminScanner } from './components/AdminScanner';
+import { UpdateBanner } from './components/scanner/UpdateBanner';
+import { registerScannerServiceWorker } from './lib/appVersion';
 import { renderApp } from './renderApp';
 
-renderApp(<AdminScanner />);
+registerScannerServiceWorker();
+
+renderApp(
+  <>
+    <AdminScanner />
+    <UpdateBanner />
+  </>,
+);

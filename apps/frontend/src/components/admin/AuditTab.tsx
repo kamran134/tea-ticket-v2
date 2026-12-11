@@ -27,6 +27,8 @@ const ACTION_LABELS: Record<string, string> = {
   'tickets.status': 'Изменён статус билета',
   'tickets.refund': 'Возврат оплаты',
   'tickets.delete': 'Удалён билет',
+  'checkin_passes.create': 'Выдана ссылка контролёра',
+  'checkin_passes.revoke': 'Отозвана ссылка контролёра',
 };
 
 const FILTERS: { value: string; label: string }[] = [

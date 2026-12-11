@@ -14,10 +14,13 @@ const INPUT_CLASS =
 export function AdminLoginGate({
   auth,
   title,
+  footer,
   children,
 }: {
   auth: AdminAuth;
   title: string;
+  /** Extra content under the login form (the scanner offers a door-staff link field). */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const [email, setEmail] = useState('');
@@ -91,6 +94,7 @@ export function AdminLoginGate({
             {submitting ? 'Вход...' : 'Войти'}
           </button>
         </form>
+        {footer}
       </div>
     </div>
   );

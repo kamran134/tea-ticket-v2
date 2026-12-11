@@ -20,6 +20,8 @@ import { createResendInboundWebhookHandler } from './routes/resend-inbound';
 import { inboundEmailsRouter } from './routes/inbound-emails';
 import { seoRouter } from './routes/seo';
 import { buyRouter } from './routes/buy';
+import { checkinRouter } from './routes/checkin';
+import { checkinPassesRouter } from './routes/checkin-passes';
 import { mockPaymentsRouter } from './routes/mock-payments';
 import { testRouter } from './routes/test';
 import { isTestMode } from './errors';
@@ -116,7 +118,9 @@ export function createApp(options?: {
   app.use('/api/audit-log', auditLogRouter);
   app.use('/api/inbound-emails', inboundEmailsRouter);
   app.use('/api/tickets', ticketsRouter);
+  app.use('/api/venues/:venueId/checkin-passes', checkinPassesRouter);
   app.use('/api/venues', venuesRouter);
+  app.use('/api/checkin', checkinRouter);
   app.use('/api/zones', zonesRouter);
   app.use('/api/grid-templates', gridTemplatesRouter);
   app.use('/api/promo-codes', promoCodesRouter);

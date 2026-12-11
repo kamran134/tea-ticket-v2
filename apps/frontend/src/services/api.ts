@@ -28,7 +28,11 @@ import type {
   AuditLogPage,
   CurrentAdmin,
   PermissionGroup,
+  CheckinPass,
+  CheckinSession,
+  CheckinStats,
 } from '../types';
+import { CHECKIN_PASS_HEADER, getStoredPass } from '../lib/scannerPass';
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 
@@ -70,7 +74,9 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
     headers: { 'Content-Type': 'application/json', ...options?.headers },
   });
-  if (res.status === 401) {
+  // A dead door-staff link is the scanner's to report; it says nothing about an admin session.
+  const usesPass = Boolean((options?.headers as Record<string, string> | undefined)?.[CHECKIN_PASS_HEADER]);
+  if (res.status === 401 && !usesPass) {
     clearExpiredAdminSession(path);
   }
   const json: ApiResponse<T> = await res.json();
@@ -84,6 +90,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 function authHeaders(): Record<string, string> {
   const token = localStorage.getItem('admin_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** The scanner works either from a door-staff link or from an admin login; the link wins. */
+function checkinHeaders(): Record<string, string> {
+  const pass = getStoredPass();
+  return pass ? { [CHECKIN_PASS_HEADER]: pass } : authHeaders();
 }
 
 export const api = {
@@ -430,8 +442,35 @@ export const api = {
   async checkin(id: string): Promise<Ticket> {
     return request(`/api/tickets/${encodeURIComponent(id)}/checkin`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: checkinHeaders(),
     });
+  },
+
+  async checkinSession(): Promise<CheckinSession> {
+    return request('/api/checkin/session', { headers: checkinHeaders() });
+  },
+
+  async checkinStats(venueId: string): Promise<CheckinStats> {
+    return request(`/api/checkin/stats?venueId=${encodeURIComponent(venueId)}`, { headers: checkinHeaders() });
+  },
+
+  async getCheckinPasses(venueId: string): Promise<CheckinPass[]> {
+    return request(`/api/venues/${encodeURIComponent(venueId)}/checkin-passes`, { headers: authHeaders() });
+  },
+
+  async createCheckinPass(venueId: string, label: string): Promise<{ pass: CheckinPass; secret: string }> {
+    return request(`/api/venues/${encodeURIComponent(venueId)}/checkin-passes`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ label: label.trim() || undefined }),
+    });
+  },
+
+  async revokeCheckinPass(venueId: string, passId: string): Promise<CheckinPass> {
+    return request(
+      `/api/venues/${encodeURIComponent(venueId)}/checkin-passes/${encodeURIComponent(passId)}`,
+      { method: 'DELETE', headers: authHeaders() },
+    );
   },
 
   async checkinGroup(
@@ -440,7 +479,7 @@ export const api = {
   ): Promise<{ groupId: string; members: Ticket[] }> {
     return request(`/api/tickets/group/${encodeURIComponent(groupId)}/checkin`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: checkinHeaders(),
       body: JSON.stringify({ personIds }),
     });
   },

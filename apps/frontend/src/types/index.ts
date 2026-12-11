@@ -342,3 +342,27 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string | ApiErrorBody;
 }
+
+/** A door-staff link of one event, as the event owner sees it. The secret is never listed. */
+export interface CheckinPass {
+  id: string;
+  label: string | null;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+}
+
+export type CheckinSession =
+  | { kind: 'admin'; name: string }
+  | {
+      kind: 'pass';
+      label: string | null;
+      expiresAt: string;
+      venue: { id: string; name: string; date: string | null };
+    };
+
+export interface CheckinStats {
+  purchased: number;
+  checkedIn: number;
+}

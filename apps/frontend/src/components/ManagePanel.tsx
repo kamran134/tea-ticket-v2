@@ -31,6 +31,7 @@ import { ChangePasswordDialog } from './admin/ChangePasswordDialog';
 import { InboundEmailBadge } from './InboundEmailBadge';
 import { PromosTab } from './admin/PromosTab';
 import { RefundDialog } from './admin/RefundDialog';
+import { CheckinPassesDialog } from './admin/CheckinPassesDialog';
 import { PaymentIssuesPanel } from './admin/PaymentIssuesPanel';
 import { PickerInput } from './PickerInput';
 
@@ -368,6 +369,7 @@ export function ManagePanel() {
   const [editingSlugValue, setEditingSlugValue] = useState('');
   const [uploadingPosterId, setUploadingPosterId] = useState<string | null>(null);
   const [editingVenueId, setEditingVenueId] = useState<string | null>(null);
+  const [checkinPassesVenue, setCheckinPassesVenue] = useState<Venue | null>(null);
   const [editVenueName, setEditVenueName] = useState('');
   const [editVenueDate, setEditVenueDate] = useState('');
   const [editVenueTime, setEditVenueTime] = useState('');
@@ -1104,6 +1106,12 @@ export function ManagePanel() {
                       >
                         Редактировать
                       </button>
+                      <button
+                        onClick={() => setCheckinPassesVenue(v)}
+                        className="text-xs text-gray-400 hover:text-brand"
+                      >
+                        Ссылка контролёру
+                      </button>
                       <label className="text-xs text-gray-400 hover:text-brand cursor-pointer">
                         {uploadingPosterId === v.id ? 'Загрузка...' : v.posterImage ? 'Сменить постер' : 'Загрузить постер'}
                         <input
@@ -1476,6 +1484,10 @@ export function ManagePanel() {
 
       {showPasswordDialog && (
         <ChangePasswordDialog onClose={() => setShowPasswordDialog(false)} />
+      )}
+
+      {checkinPassesVenue && (
+        <CheckinPassesDialog venue={checkinPassesVenue} onClose={() => setCheckinPassesVenue(null)} />
       )}
 
       {refundTickets && (

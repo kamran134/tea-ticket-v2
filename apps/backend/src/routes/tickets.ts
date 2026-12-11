@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
+import { assertScopeCoversVenue, checkinScopeOf, requireCheckinAccess } from '../middleware/checkin-access';
 import { registerRateLimit } from '../middleware/register-rate-limit';
 import { AuditActions, recordAudit } from '../services/audit';
 import { resolveUploadPath } from '../services/storage';
@@ -673,19 +674,19 @@ ticketsRouter.get('/:id/receipt', requireAuth, requirePermission('tickets.view')
 });
 
 /*
- * CHECKIN_ACCESS_NOTE: door staff are not event owners. `tickets.checkin` alone lets them
- * admit guests to any event, which is why both check-in routes skip the ownership check the
- * other ticket actions use. Every other change to a ticket still needs owner access.
+ * CHECKIN_ACCESS_NOTE: door staff are not event owners. An admin with `tickets.checkin`
+ * admits guests to any event, and a door-staff link (CheckinPass) to its own event only —
+ * see middleware/checkin-access.ts. Every other change to a ticket still needs owner access.
  */
 
 // POST /api/tickets/:id/checkin
-ticketsRouter.post('/:id/checkin', requireAuth, requirePermission('tickets.checkin'), async (req, res) => {
+ticketsRouter.post('/:id/checkin', requireCheckinAccess, async (req, res) => {
   try {
     const ticket = await prisma.ticket.findUnique({ where: { id: req.params.id } });
     if (!ticket) {
       return fail(res, 404, ErrorCodes.TICKET_NOT_FOUND, 'Ticket not found');
     }
-    // No event-ownership check here: see CHECKIN_ACCESS_NOTE.
+    assertScopeCoversVenue(checkinScopeOf(req), ticket.venueId);
     if (ticket.status !== 'CONFIRMED') {
       return fail(res, 409, ErrorCodes.TICKET_NOT_CONFIRMED, 'Ticket is not confirmed');
     }
@@ -710,7 +711,7 @@ const checkinGroupSchema = z.object({
   personIds: z.array(z.string()).min(1),
 });
 
-ticketsRouter.post('/group/:groupId/checkin', requireAuth, requirePermission('tickets.checkin'), async (req, res) => {
+ticketsRouter.post('/group/:groupId/checkin', requireCheckinAccess, async (req, res) => {
   const parsed = checkinGroupSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ success: false, error: parsed.error.issues[0].message });
@@ -722,7 +723,7 @@ ticketsRouter.post('/group/:groupId/checkin', requireAuth, requirePermission('ti
     if (!members.length) {
       return fail(res, 404, ErrorCodes.TICKET_NOT_FOUND, 'Group not found');
     }
-    // No event-ownership check here: see CHECKIN_ACCESS_NOTE.
+    assertScopeCoversVenue(checkinScopeOf(req), members[0].venueId);
     const targets = members.filter(m => parsed.data.personIds.includes(m.id));
     if (targets.length === 0) {
       return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'No matching tickets in group');

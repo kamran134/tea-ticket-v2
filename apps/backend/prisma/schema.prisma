@@ -82,6 +82,7 @@ model AdminUser {
   role         AdminRole       @relation(fields: [roleId], references: [id])
   auditLogs    AdminAuditLog[]
   venues       Venue[]
+  checkinPasses CheckinPass[]
 
   @@index([roleId])
 }
@@ -147,8 +148,28 @@ model Venue {
   zones          Zone[]
   tickets        Ticket[]
   promoCodes     PromoCode[]
+  checkinPasses  CheckinPass[]
 
   @@index([createdById])
+}
+
+// A door-staff link for one event: whoever opens /admin?pass=<secret> may check guests
+// in to that event until expiresAt (midnight after the event day, Asia/Baku) or until
+// it is revoked. Only the sha256 of the secret is stored.
+model CheckinPass {
+  id          String     @id @default(cuid())
+  venueId     String
+  label       String?
+  tokenHash   String     @unique
+  createdById String?
+  createdAt   DateTime   @default(now())
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  venue       Venue      @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  createdBy   AdminUser? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([venueId])
 }
 
 model GridTemplate {
