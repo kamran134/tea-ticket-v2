@@ -52,7 +52,9 @@ describe('hasValidTicket', () => {
 });
 
 describe('ticketPdfFilename', () => {
-  it('is a safe attachment name', () => {
-    expect(ticketPdfFilename({ checkoutId: 'cmcheckout0000000001' })).toBe('ticket-cmcheckout00.pdf');
+  it('names the file after the band and the full ticket id', () => {
+    expect(ticketPdfFilename({ checkoutId: 'cmcheckout0000000001' })).toBe(
+      'Tickets Bir Manat Band - cmcheckout0000000001.pdf',
+    );
   });
 });

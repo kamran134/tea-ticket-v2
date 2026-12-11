@@ -72,8 +72,13 @@ export function hasValidTicket(data: TicketPdfData): boolean {
   return data.guests.some(g => g.status === 'CONFIRMED');
 }
 
+/** Document title and, with .pdf, the download / attachment name. The id is the full ticket number. */
+export function ticketPdfTitle(data: Pick<TicketPdfData, 'checkoutId'>): string {
+  return `Tickets Bir Manat Band - ${data.checkoutId}`;
+}
+
 export function ticketPdfFilename(data: Pick<TicketPdfData, 'checkoutId'>): string {
-  return `ticket-${data.checkoutId.slice(0, 12)}.pdf`;
+  return `${ticketPdfTitle(data)}.pdf`;
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -150,7 +155,7 @@ export async function renderTicketPdf(data: TicketPdfData): Promise<Buffer> {
   const doc = new PDFDocument({
     size: 'A4',
     margin: 48,
-    info: { Title: `${data.eventName} — билет`, Author: 'Bir Manat Band' },
+    info: { Title: ticketPdfTitle(data), Author: 'Bir Manat Band' },
   });
   doc.registerFont(FONT_REGULAR, fonts.regular);
   doc.registerFont(FONT_BOLD, fonts.bold);
