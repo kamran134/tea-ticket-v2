@@ -126,6 +126,9 @@ model Venue {
   active         Boolean    @default(true)
   // Announced without a date or place yet. The public list shows it as "soon".
   soon           Boolean    @default(false)
+  // Listing only: the venue sells tickets itself, so the page shows the description
+  // (with its contacts) and no seat map, cart or prices. Registration is refused.
+  salesDisabled  Boolean    @default(false)
   currency       String     @default("₼")
   floorPlanImage String?
   posterImage    String?
@@ -229,6 +232,7 @@ model Ticket {
   receiptLink        String?
   status             TicketStatus        @default(BOOKED)
   checkedIn          Boolean             @default(false)
+  checkedInAt        DateTime?
   createdAt          DateTime            @default(now())
   bookedAt           DateTime            @default(now())
   expiresAt          DateTime?

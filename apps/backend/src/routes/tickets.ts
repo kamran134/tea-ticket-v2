@@ -24,6 +24,8 @@ import { cartItemSchema, planCartUnits } from '../services/cart-plan';
 import { assertDiscountApplies, lockUsablePromo } from '../services/promo';
 import { quoteListPrices } from '../services/promo-pricing';
 import { loadOwnedVenue, loadReadableVenue, venueReadWhere } from '../services/venue-access';
+import { hasValidTicket, loadTicketPdfData, renderTicketPdf, ticketPdfFilename } from '../services/ticket-pdf';
+import { resolvePublicFrontendUrl, resolveSupportEmail } from '../services/email/config';
 import type { Actor } from '../services/permissions';
 
 let emailJobProcessor: EmailJobProcessor | null = null;
@@ -280,6 +282,38 @@ ticketsRouter.get('/:id', async (req, res) => {
   }
 });
 
+// GET /api/tickets/:id/pdf
+// Same capability-link access as GET /:id: id is a member ticket's id or the group's QR
+// value. Handed out only while the checkout still has a confirmed guest, like the QR on
+// the ticket page.
+ticketsRouter.get('/:id/pdf', async (req, res) => {
+  try {
+    const direct = await prisma.ticket.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, groupId: true },
+    });
+    const checkoutId = direct ? direct.groupId ?? direct.id : req.params.id;
+    const data = await loadTicketPdfData(prisma, checkoutId, {
+      publicFrontendUrl: resolvePublicFrontendUrl(),
+      supportEmail: resolveSupportEmail(),
+    });
+    if (!data) {
+      return fail(res, 404, ErrorCodes.TICKET_NOT_FOUND, 'Ticket not found');
+    }
+    if (!hasValidTicket(data)) {
+      return fail(res, 409, ErrorCodes.TICKET_NOT_CONFIRMED, 'Ticket is not confirmed');
+    }
+    const pdf = await renderTicketPdf(data);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${ticketPdfFilename(data)}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.send(pdf);
+  } catch (err) {
+    console.error('[tickets/pdf] error:', err);
+    return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Failed to build ticket PDF');
+  }
+});
+
 // POST /api/tickets/register
 // A single checkout can span multiple zones — each cart item is either a set
 // of specific seats (SEATED or TABLE chairs), a quantity of chairs at one
@@ -317,7 +351,8 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
       if (!venue) {
         throw new AppError(ErrorCodes.EVENT_NOT_FOUND, 'Event not found', 404);
       }
-      if (!venue.active || (venue.date !== null && venue.date < now)) {
+      // salesDisabled: a listing-only event, the venue sells tickets itself.
+      if (!venue.active || venue.salesDisabled || (venue.date !== null && venue.date < now)) {
         throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Event is not available for purchase', 409);
       }
 
@@ -653,10 +688,11 @@ ticketsRouter.post('/:id/checkin', requireAuth, requirePermission('tickets.check
     }
     const updated = await prisma.ticket.update({
       where: { id: req.params.id },
-      data: { checkedIn: true },
+      data: { checkedIn: true, checkedInAt: new Date() },
+      include: TICKET_PLACE_INCLUDE,
     });
     logScope('tickets/checkin', 'ticket checked in', { ticketId: ticket.id, groupId: ticket.groupId });
-    return res.json({ success: true, data: updated });
+    return res.json({ success: true, data: withPlace(updated) });
   } catch (err) {
     if (err instanceof AppError) return failApp(res, err);
     return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Failed to check in');
@@ -698,16 +734,18 @@ ticketsRouter.post('/group/:groupId/checkin', requireAuth, requirePermission('ti
         status: 'CONFIRMED',
         checkedIn: false,
       },
-      data: { checkedIn: true },
+      data: { checkedIn: true, checkedInAt: new Date() },
     });
     const updatedMembers = await prisma.ticket.findMany({
       where: { groupId: req.params.groupId },
+      include: TICKET_PLACE_INCLUDE,
+      orderBy: { createdAt: 'asc' },
     });
     logScope('tickets/checkin-group', 'group checked in', {
       groupId: req.params.groupId,
       count: targets.filter(t => !t.checkedIn).length,
     });
-    return res.json({ success: true, data: { groupId: req.params.groupId, members: updatedMembers } });
+    return res.json({ success: true, data: { groupId: req.params.groupId, members: updatedMembers.map(withPlace) } });
   } catch (err) {
     if (err instanceof AppError) return failApp(res, err);
     return res.status(500).json({ success: false, error: 'Failed to check in group' });

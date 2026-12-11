@@ -6,6 +6,8 @@ export interface TicketEmailInput {
   html: string;
   text: string;
   qrPng: Buffer;
+  /** PDF copy of the ticket; absent if it could not be built (the email still goes out). */
+  ticketPdf?: { filename: string; content: Buffer };
   replyTo?: string;
 }
 

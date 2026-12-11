@@ -2,6 +2,7 @@ import { EmailJobStatus, PrismaClient } from '@prisma/client';
 import QRCode from 'qrcode';
 import type { EmailConfig } from './config';
 import { renderTicketConfirmedEmail } from './ticket-email-template';
+import { loadTicketPdfData, renderTicketPdf, ticketPdfFilename } from '../ticket-pdf';
 import {
   PermanentEmailError,
   TransientEmailError,
@@ -135,6 +136,8 @@ export function createEmailJobProcessor(
         errorCorrectionLevel: 'M',
       });
 
+      const ticketPdf = await buildTicketPdf(job.checkoutId);
+
       const { providerMessageId } = await sender.send({
         jobId: job.id,
         checkoutId: job.checkoutId,
@@ -143,6 +146,7 @@ export function createEmailJobProcessor(
         html: rendered.html,
         text: rendered.text,
         qrPng,
+        ticketPdf,
         replyTo: config.replyTo,
       });
 
@@ -161,6 +165,26 @@ export function createEmailJobProcessor(
       );
     } catch (err) {
       await handleFailure(job.id, job.attempts, err);
+    }
+  }
+
+  /**
+   * The PDF is a convenience copy: the email carries the QR and the ticket link anyway, so
+   * a rendering failure is logged and the email goes out without the attachment.
+   */
+  async function buildTicketPdf(
+    checkoutId: string,
+  ): Promise<{ filename: string; content: Buffer } | undefined> {
+    try {
+      const data = await loadTicketPdfData(prisma, checkoutId, {
+        publicFrontendUrl: config.publicFrontendUrl,
+        supportEmail: config.replyTo,
+      });
+      if (!data) return undefined;
+      return { filename: ticketPdfFilename(data), content: await renderTicketPdf(data) };
+    } catch (err) {
+      console.error(`[email-job] ticket pdf failed checkout=${checkoutId}`, err);
+      return undefined;
     }
   }
 

@@ -35,6 +35,9 @@ export class ResendEmailSender implements TicketEmailSender {
               content: input.qrPng,
               contentId: 'ticket-qr',
             },
+            ...(input.ticketPdf
+              ? [{ filename: input.ticketPdf.filename, content: input.ticketPdf.content }]
+              : []),
           ],
         },
         { idempotencyKey: `ticket-confirmed/${input.jobId}` },

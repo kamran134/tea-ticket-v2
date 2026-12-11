@@ -117,6 +117,7 @@ const createVenueSchema = z.object({
   // Required unless the event is announced as SOON (no date yet).
   date: z.string().datetime().optional(),
   soon: z.boolean().optional(),
+  salesDisabled: z.boolean().optional(),
   slug: z.string().min(1).max(100).optional(),
   description: descriptionSchema,
   descriptionAz: descriptionSchema,
@@ -149,6 +150,7 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
         name: parsed.data.name,
         date,
         soon: parsed.data.soon === true,
+        salesDisabled: parsed.data.salesDisabled === true,
         currency: CURRENCY,
         slug,
         description: normalizeDescription(parsed.data.description) ?? null,
@@ -182,6 +184,7 @@ const patchVenueSchema = z.object({
   // null clears the date (an announced event). Setting a date later turns it into a normal event.
   date: z.string().datetime().nullable().optional(),
   soon: z.boolean().optional(),
+  salesDisabled: z.boolean().optional(),
   active: z.boolean().optional(),
   floorPlanImage: z.string().nullable().optional(),
   posterImage: z.string().nullable().optional(),
@@ -193,7 +196,7 @@ const patchVenueSchema = z.object({
   venueName: placeFieldSchema,
   venueAddress: placeFieldSchema,
 }).refine(d => Object.values(d).some(v => v !== undefined), {
-  message: 'Provide name, date, active, floorPlanImage, posterImage, slug, description, descriptionAz, descriptionEn, ageRating, venueName, or venueAddress',
+  message: 'Provide name, date, soon, salesDisabled, active, floorPlanImage, posterImage, slug, description, descriptionAz, descriptionEn, ageRating, venueName, or venueAddress',
 });
 
 venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async (req, res) => {

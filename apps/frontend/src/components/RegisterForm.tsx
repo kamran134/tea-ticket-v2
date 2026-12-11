@@ -353,7 +353,7 @@ export function RegisterForm({ slug }: Props) {
         posterImage={effectivePosterSrc(venue)}
         ageRating={venue.ageRating}
         currency={currency}
-        minPrice={isPastEvent(venue) ? null : minPrice}
+        minPrice={isPastEvent(venue) || venue.salesDisabled ? null : minPrice}
         hasPriceRange={hasPriceRange}
       />
       <FormattedDescription html={localizedVenueDescription(venue, i18n.language)} className="text-sm text-gray-600 text-left" />
@@ -361,7 +361,14 @@ export function RegisterForm({ slug }: Props) {
   );
 
   // Sales stop at the start time (the backend rejects later registrations too).
-  if (isPastEvent(venue)) {
+  // A listing-only event (salesDisabled) never sells here: the venue does, contacts are in
+  // the description. Both get the poster and description with a notice instead of the cart.
+  const closedNotice = isPastEvent(venue)
+    ? { title: t('register.pastTitle'), hint: t('register.pastHint') }
+    : venue.salesDisabled
+      ? { title: t('register.salesDisabledTitle'), hint: t('register.salesDisabledHint') }
+      : null;
+  if (closedNotice) {
     return (
       <PublicLayout>
         <div className="flex-1 flex items-start justify-center p-4">
@@ -369,8 +376,8 @@ export function RegisterForm({ slug }: Props) {
             <BackLink href="/" label={t('common.toAfisha')} className="mb-4" />
             {poster}
             <div className="bg-white rounded-2xl shadow-lg p-6 text-center">
-              <h2 className="text-lg font-semibold text-gray-800">{t('register.pastTitle')}</h2>
-              <p className="text-gray-500 mt-1">{t('register.pastHint')}</p>
+              <h2 className="text-lg font-semibold text-gray-800">{closedNotice.title}</h2>
+              <p className="text-gray-500 mt-1">{closedNotice.hint}</p>
               <a href="/" className="inline-block mt-4 text-brand hover:underline">{t('common.toAfisha')}</a>
             </div>
           </div>

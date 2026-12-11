@@ -637,6 +637,17 @@ export function TicketView() {
               <QRCodeSVG value={ticket.groupId ?? ticket.id} size={200} />
             </div>
             <p className="text-xs text-gray-500">{t('ticket.showQr')}</p>
+            <a
+              data-testid="ticket-pdf"
+              href={api.ticketPdfUrl(ticket.groupId ?? ticket.id)}
+              download
+              className="mt-1 inline-flex items-center gap-2 rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:border-brand hover:text-brand transition-colors"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              {t('ticket.downloadPdf')}
+            </a>
           </div>
         )}
 

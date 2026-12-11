@@ -50,7 +50,7 @@ function eventDescription(event: SeoEvent, lang: SeoLang): string {
   const copy = SITE_COPY[lang];
   const lead = [
     copy.eventLead(event.name, formatEventDate(event.date, DATE_LOCALE[lang]), placeLabel(event, copy)),
-    copy.eventTicketsLine(minPriceLabel(event, copy)),
+    ...(event.salesDisabled ? [] : [copy.eventTicketsLine(minPriceLabel(event, copy))]),
   ].join(' ');
   const source = localizedDescription(event, lang);
   const details = source ? stripHtmlToPlainText(source) : '';
@@ -174,9 +174,13 @@ function renderEventBody(event: SeoEvent, origin: string, lang: SeoLang): string
     `<h1>${escapeHtml(event.name)}</h1>`,
     renderFactsLine(event, lang, copy),
     renderPoster(event, origin, copy),
-    `<h2>${escapeHtml(copy.ticketsHeading)}</h2>`,
-    renderPriceList(event, copy),
-    `<p>${escapeHtml(copy.howToBuy)}</p>`,
+    ...(event.salesDisabled
+      ? []
+      : [
+          `<h2>${escapeHtml(copy.ticketsHeading)}</h2>`,
+          renderPriceList(event, copy),
+          `<p>${escapeHtml(copy.howToBuy)}</p>`,
+        ]),
     ...(paragraphs.length > 0
       ? [`<h2>${escapeHtml(copy.aboutConcert)}</h2>`, ...paragraphs.map(p => `<p>${escapeHtml(p)}</p>`)]
       : []),

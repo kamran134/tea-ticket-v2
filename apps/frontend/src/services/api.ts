@@ -239,6 +239,7 @@ export const api = {
   async updateVenue(id: string, data: {
     name?: string;
     date?: string;
+    salesDisabled?: boolean;
     description?: string | null;
     descriptionAz?: string | null;
     descriptionEn?: string | null;
@@ -308,6 +309,11 @@ export const api = {
     paymentReview?: TicketPaymentReview | null;
   }> {
     return request(`/api/tickets/${encodeURIComponent(id)}`);
+  },
+
+  /** Direct download link for the PDF ticket (served only while a guest is confirmed). */
+  ticketPdfUrl(id: string): string {
+    return `${API_URL}/api/tickets/${encodeURIComponent(id)}/pdf`;
   },
 
   async getTicketGroup(groupId: string): Promise<{
@@ -475,6 +481,7 @@ export const api = {
     /** Omitted for an announced (SOON) event. */
     date?: string;
     soon?: boolean;
+    salesDisabled?: boolean;
     slug?: string;
     description?: string | null;
     descriptionAz?: string | null;
@@ -491,6 +498,7 @@ export const api = {
         name: data.name,
         ...(data.date !== undefined && { date: data.date }),
         soon: data.soon === true,
+        salesDisabled: data.salesDisabled === true,
         ...(data.slug && { slug: data.slug }),
         description: data.description ?? null,
         descriptionAz: data.descriptionAz ?? null,

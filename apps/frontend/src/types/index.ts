@@ -45,6 +45,8 @@ export interface Venue {
   /** Null for an announced (SOON) event that has no date yet. */
   date: string | null;
   soon: boolean;
+  /** Listing only: the venue sells tickets itself, the page shows no seat map, cart or prices. */
+  salesDisabled: boolean;
   active: boolean;
   currency: Currency;
   floorPlanImage: string | null;
@@ -136,6 +138,7 @@ export interface Ticket {
   receiptLink: string | null;
   status: TicketStatus;
   checkedIn: boolean;
+  checkedInAt?: string | null;
   createdAt: string;
   bookedAt: string;
   expiresAt: string | null;

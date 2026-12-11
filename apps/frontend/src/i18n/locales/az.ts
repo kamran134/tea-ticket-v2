@@ -67,6 +67,8 @@ const az = {
   register: {
     pastTitle: 'Konsert keçib',
     pastHint: 'Bu konsert artıq keçirilib. Yaxın konsertlərin biletləri — afişada.',
+    salesDisabledTitle: 'Biletləri məkan satır',
+    salesDisabledHint: 'Bu konsertin biletləri saytımızda satılmır. Rezervasiya üçün əlaqə məlumatları yuxarıdakı təsvirdədir.',
     notFoundTitle: 'Tədbir tapılmadı',
     notFoundHint: 'Link köhnəlmiş ola bilər və ya tədbir artıq keçib.',
     seats: 'Yerlər',
@@ -162,6 +164,7 @@ const az = {
     receiptPending: 'Çekiniz administrator tərəfindən yoxlanılır. Adətən bir neçə dəqiqə çəkir.',
     confirmed: 'Bilet təsdiqləndi',
     showQr: 'Girişdə bu QR-kodu göstərin',
+    downloadPdf: 'PDF yüklə',
     rejected: 'Bilet rədd edildi',
     rejectedHint: 'Təfərrüatlar üçün təşkilatçılarla əlaqə saxlayın.',
     refunded: 'Pul qaytarıldı',

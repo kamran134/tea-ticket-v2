@@ -356,6 +356,7 @@ export function ManagePanel() {
   const [newVenueDate, setNewVenueDate] = useState('');
   const [newVenueTime, setNewVenueTime] = useState('');
   const [newVenueSoon, setNewVenueSoon] = useState(false);
+  const [newVenueSalesDisabled, setNewVenueSalesDisabled] = useState(false);
   const [newVenueShortId, setNewVenueShortId] = useState('');
   const [newVenueDescriptions, setNewVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [newVenueAgeRating, setNewVenueAgeRating] = useState('');
@@ -372,6 +373,7 @@ export function ManagePanel() {
   const [editVenueTime, setEditVenueTime] = useState('');
   const [editVenueDescriptions, setEditVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [editVenueAgeRating, setEditVenueAgeRating] = useState('');
+  const [editVenueSalesDisabled, setEditVenueSalesDisabled] = useState(false);
   const [editVenuePlace, setEditVenuePlace] = useState<VenuePlace>(() => emptyVenuePlace());
   const [savingVenueEdit, setSavingVenueEdit] = useState(false);
 
@@ -458,6 +460,7 @@ export function ManagePanel() {
       const venue = await api.createVenue({
         name: newVenueName.trim(),
         soon: newVenueSoon,
+        salesDisabled: newVenueSalesDisabled,
         ...(newVenueSoon ? {} : { date: toIsoFromDateAndTime(newVenueDate, newVenueTime) }),
         slug: newVenueSlug || undefined,
         ...venueDescriptionsPayload(newVenueDescriptions),
@@ -469,6 +472,7 @@ export function ManagePanel() {
       setNewVenueDate('');
       setNewVenueTime('');
       setNewVenueSoon(false);
+      setNewVenueSalesDisabled(false);
       setNewVenueShortId('');
       setNewVenueDescriptions(emptyVenueDescriptions());
       setNewVenueAgeRating('');
@@ -493,6 +497,7 @@ export function ManagePanel() {
       en: v.descriptionEn ?? '',
     });
     setEditVenueAgeRating(v.ageRating ?? '');
+    setEditVenueSalesDisabled(v.salesDisabled);
     setEditVenuePlace(venuePlaceFromVenue(v));
   };
 
@@ -515,6 +520,7 @@ export function ManagePanel() {
         ...(hasDate ? { date: toIsoFromDateAndTime(editVenueDate, editVenueTime) } : {}),
         ...venueDescriptionsPayload(editVenueDescriptions),
         ageRating: editVenueAgeRating || null,
+        salesDisabled: editVenueSalesDisabled,
         ...venuePlacePayload(editVenuePlace),
       });
       setVenues(v => v.map(venue => (venue.id === updated.id ? updated : venue)));
@@ -844,6 +850,20 @@ export function ManagePanel() {
                 />
                 SOON: дата и место пока неизвестны
               </label>
+              <label className="flex items-start gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 mt-0.5"
+                  checked={newVenueSalesDisabled}
+                  onChange={e => setNewVenueSalesDisabled(e.target.checked)}
+                />
+                <span>
+                  Без продажи билетов: только описание и контакты заведения
+                  <span className="block text-xs text-gray-400">
+                    Билеты продаёт само заведение. Схема зала, корзина и цены на странице не показываются — укажите контакты в описании.
+                  </span>
+                </span>
+              </label>
               <VenueDateTimeFields
                 date={newVenueDate}
                 time={newVenueTime}
@@ -955,6 +975,15 @@ export function ManagePanel() {
                                 </option>
                               ))}
                             </select>
+                            <label className="flex items-center gap-2 text-sm text-gray-700">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4"
+                                checked={editVenueSalesDisabled}
+                                onChange={e => setEditVenueSalesDisabled(e.target.checked)}
+                              />
+                              Без продажи билетов: только описание и контакты заведения
+                            </label>
                             <div className="flex gap-2 pt-1">
                               <button
                                 type="button"
@@ -983,6 +1012,14 @@ export function ManagePanel() {
                               }`}>
                                 {v.active ? 'Активно' : 'Скрыто'}
                               </span>
+                              {v.salesDisabled && (
+                                <span
+                                  className="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-100 text-amber-700"
+                                  title="Страница без продажи: только описание и контакты"
+                                >
+                                  Без продажи
+                                </span>
+                              )}
                             </div>
                             <div className="text-sm text-gray-500 mt-0.5">
                               {v.date ? new Date(v.date).toLocaleString('ru-RU') : 'SOON, дата уточняется'}

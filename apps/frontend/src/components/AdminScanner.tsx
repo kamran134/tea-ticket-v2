@@ -2,10 +2,38 @@ import { useState, useEffect, useRef } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { api } from '../services/api';
 import type { PublicTicket } from '../types';
+import { guestState, scanVerdict, type GuestState, type ScanVerdict } from '../lib/scanVerdict';
 import { ThemeToggle } from './ThemeToggle';
 import { useAdminAuth } from '../lib/adminAuth';
 import { AdminLoginGate, NoAccess } from './AdminLoginGate';
 import { InboundEmailBadge } from './InboundEmailBadge';
+
+const GUEST_STATE_STYLE: Record<GuestState, { label: string; className: string }> = {
+  passed: { label: 'Прошёл', className: 'bg-brand/20 text-brand' },
+  waiting: { label: 'Ждёт входа', className: 'bg-gray-700 text-gray-200' },
+  refunded: { label: 'Возврат', className: 'bg-purple-500/20 text-purple-300' },
+  unconfirmed: { label: 'Не подтверждён', className: 'bg-amber-500/20 text-amber-300' },
+  rejected: { label: 'Отклонён', className: 'bg-red-500/20 text-red-300' },
+  expired: { label: 'Бронь истекла', className: 'bg-gray-700 text-gray-400' },
+};
+
+function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function guestPlace(guest: PublicTicket): string {
+  const parts = [guest.zoneName];
+  if (guest.tableNumber != null) parts.push(`стол ${guest.tableNumber}`);
+  if (guest.seatNumber != null) parts.push(`место ${guest.seatNumber}`);
+  return parts.join(' · ');
+}
+
+const VERDICT_MESSAGE: Record<Exclude<ScanVerdict['kind'], 'admit'>, string> = {
+  'all-passed': 'По этому билету все уже прошли',
+  refunded: 'По билету оформлен возврат — билет недействителен',
+  unconfirmed: 'Билет не подтверждён',
+  invalid: 'Билет недействителен',
+};
 
 export function AdminScanner() {
   const auth = useAdminAuth();
@@ -66,15 +94,16 @@ export function AdminScanner() {
     stopScanning();
     try {
       const { ticket, members } = await api.getTicket(scannedId);
-      setTicket(ticket);
-      setMembers(members ?? []);
       const groupMembers = members ?? [];
-      const allDone = groupMembers.length > 0 ? groupMembers.every(m => m.checkedIn) : ticket.checkedIn;
+      const scannedRoster = groupMembers.length > 0 ? groupMembers : [ticket];
+      setTicket(ticket);
+      setMembers(groupMembers);
       setSelectedMemberIds(new Set(
-        groupMembers.filter(m => !m.checkedIn && m.status === 'CONFIRMED').map(m => m.id),
+        scannedRoster.filter(m => guestState(m) === 'waiting').map(m => m.id),
       ));
-      if (allDone) {
-        showMessage('По этому билету все уже прошли', 'error');
+      const verdict = scanVerdict(scannedRoster);
+      if (verdict.kind !== 'admit') {
+        showMessage(VERDICT_MESSAGE[verdict.kind], 'error');
       }
     } catch {
       setTicket(null);
@@ -86,12 +115,12 @@ export function AdminScanner() {
   };
 
   const isGroup = members.length > 0;
-  const remainingToCheckIn = ticket
-    ? isGroup
-      ? members.filter(m => !m.checkedIn && m.status === 'CONFIRMED').length
-      : ticket.status === 'CONFIRMED' && !ticket.checkedIn ? 1 : 0
-    : 0;
-  const allCheckedIn = ticket ? (isGroup ? members.every(m => m.checkedIn) : ticket.checkedIn) : false;
+  const roster = ticket ? (isGroup ? members : [ticket]) : [];
+  const verdict = scanVerdict(roster);
+  const passedCount = roster.filter(m => guestState(m) === 'passed').length;
+  const validCount = roster.filter(m => m.status === 'CONFIRMED').length;
+  const refundedCount = roster.filter(m => m.status === 'REFUNDED').length;
+  const otherInvalidCount = roster.length - validCount - refundedCount;
 
   const toggleMember = (id: string) => {
     setSelectedMemberIds(prev => {
@@ -103,24 +132,24 @@ export function AdminScanner() {
 
   const confirmEntry = async () => {
     if (!ticket) return;
+    if (verdict.kind !== 'admit') return;
     if (isGroup && selectedMemberIds.size === 0) return;
-    if (!isGroup && remainingToCheckIn === 0) return;
     setConfirming(true);
     try {
       let updated = ticket;
-      let passedCount = 1;
+      let admittedCount = 1;
       if (isGroup && ticket.groupId) {
         const ids = [...selectedMemberIds];
         const { members: updatedMembers } = await api.checkinGroup(ticket.groupId, ids);
         setMembers(updatedMembers);
         updated = updatedMembers.find(m => m.id === ticket.id) ?? ticket;
-        passedCount = ids.length;
+        admittedCount = ids.length;
         setSelectedMemberIds(new Set());
       } else {
         updated = await api.checkin(ticket.id);
       }
       setTicket(updated);
-      showMessage(`Вход разрешён ✓ (${passedCount} чел.)`, 'success');
+      showMessage(`Вход разрешён ✓ (${admittedCount} чел.)`, 'success');
 
       const venueTickets = await api.getTickets(ticket.venueId, 'CONFIRMED');
       setStats({
@@ -217,63 +246,91 @@ export function AdminScanner() {
 
         {ticket && (
           <div data-testid="scanner-result" className="bg-gray-800 rounded-2xl p-4 space-y-3">
-            <div className="flex justify-between items-start">
-              <div>
-                <div className="font-semibold">
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0">
+                <div className="font-semibold truncate">
                   {ticket.name}{isGroup ? ` + ${members.length - 1}` : ''}
                 </div>
-                <div className="text-sm text-gray-400">{ticket.zoneName}</div>
+                <div className="text-sm text-gray-400">
+                  Прошли {passedCount} из {validCount}
+                  {refundedCount > 0 && <span className="text-purple-300"> · возврат: {refundedCount}</span>}
+                  {otherInvalidCount > 0 && <span className="text-amber-300"> · недействительны: {otherInvalidCount}</span>}
+                </div>
               </div>
-              <span className="text-xs text-gray-400 bg-gray-700 px-2 py-1 rounded-full">
-                {ticket.status}
-              </span>
             </div>
 
-            {allCheckedIn ? (
-              <div className="text-center text-red-400 text-sm font-bold py-1">⚠ Уже вошли</div>
-            ) : remainingToCheckIn === 0 ? (
-              <div className="text-center text-amber-400 text-sm font-medium py-1">
-                {(isGroup ? members : [ticket]).every(m => m.status === 'REFUNDED')
-                  ? 'Деньги возвращены, билет недействителен'
-                  : 'Билет не подтверждён'}
+            {verdict.kind === 'all-passed' && (
+              <div data-testid="scanner-all-passed" className="text-center text-red-400 text-sm font-bold py-1">
+                ⚠ Все гости по этому билету уже прошли
               </div>
-            ) : (
-              <>
-                {isGroup && (
-                  <div className="space-y-1">
-                    {members.map(m => (
-                      <label
-                        key={m.id}
-                        className={`flex items-center gap-2 py-1 px-2 rounded-lg text-sm ${
-                          m.checkedIn ? 'text-gray-500' : 'text-white'
-                        }`}
-                      >
+            )}
+            {verdict.kind === 'refunded' && (
+              <div className="text-center text-purple-300 text-sm font-bold py-1">
+                ↩ Деньги возвращены, билет недействителен
+              </div>
+            )}
+            {(verdict.kind === 'unconfirmed' || verdict.kind === 'invalid') && (
+              <div className="text-center text-amber-400 text-sm font-medium py-1">
+                {VERDICT_MESSAGE[verdict.kind]}
+              </div>
+            )}
+            {verdict.kind !== 'refunded' && refundedCount > 0 && (
+              <div className="rounded-lg bg-purple-500/10 border border-purple-500/30 px-3 py-2 text-xs text-purple-200">
+                По {refundedCount} {refundedCount === 1 ? 'гостю' : 'гостям'} оформлен возврат — их не пропускать.
+              </div>
+            )}
+
+            <ul data-testid="scanner-guests" className="space-y-1">
+              {roster.map(m => {
+                const state = guestState(m);
+                const style = GUEST_STATE_STYLE[state];
+                const selectable = isGroup && state === 'waiting';
+                return (
+                  <li key={m.id}>
+                    <label
+                      className={`flex items-center gap-2 py-1.5 px-2 rounded-lg text-sm ${
+                        state === 'waiting' ? 'text-white' : 'text-gray-400'
+                      } ${selectable ? 'cursor-pointer hover:bg-gray-700/50' : ''}`}
+                    >
+                      {isGroup && (
                         <input
                           type="checkbox"
-                          checked={m.checkedIn || selectedMemberIds.has(m.id)}
-                          disabled={m.checkedIn || m.status !== 'CONFIRMED'}
+                          checked={state === 'passed' || selectedMemberIds.has(m.id)}
+                          disabled={!selectable}
                           onChange={() => toggleMember(m.id)}
                           className="rounded border-gray-500"
                         />
-                        <span className="flex-1 truncate">{m.name}</span>
-                        {m.checkedIn && <span className="text-xs text-brand">вошёл</span>}
-                      </label>
-                    ))}
-                  </div>
-                )}
-                <button
-                  data-testid="checkin-submit"
-                  onClick={confirmEntry}
-                  disabled={confirming || (isGroup && selectedMemberIds.size === 0)}
-                  className="w-full py-2.5 bg-brand text-neutral-950 hover:bg-brand-hover disabled:opacity-50 rounded-xl font-semibold transition-colors"
-                >
-                  {confirming
-                    ? '...'
-                    : isGroup
-                      ? `Подтвердить вход (${selectedMemberIds.size} чел.)`
-                      : 'Подтвердить вход'}
-                </button>
-              </>
+                      )}
+                      <span className="flex-1 min-w-0">
+                        <span className="block truncate">{m.name}</span>
+                        <span className="block text-xs text-gray-500 truncate">{guestPlace(m)}</span>
+                      </span>
+                      <span
+                        data-guest-state={state}
+                        className={`shrink-0 text-xs px-2 py-0.5 rounded-full ${style.className}`}
+                      >
+                        {style.label}
+                        {state === 'passed' && m.checkedInAt ? ` ${formatTime(m.checkedInAt)}` : ''}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {verdict.kind === 'admit' && (
+              <button
+                data-testid="checkin-submit"
+                onClick={confirmEntry}
+                disabled={confirming || (isGroup && selectedMemberIds.size === 0)}
+                className="w-full py-2.5 bg-brand text-neutral-950 hover:bg-brand-hover disabled:opacity-50 rounded-xl font-semibold transition-colors"
+              >
+                {confirming
+                  ? '...'
+                  : isGroup
+                    ? `Подтвердить вход (${selectedMemberIds.size} чел.)`
+                    : 'Подтвердить вход'}
+              </button>
             )}
 
             {stats && (

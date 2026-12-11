@@ -72,6 +72,8 @@ AdminAuditLog                    (кто что сделал в админке)
     штук «в зону».
   - `TABLE` — связная прямоугольная область = один `ZoneTable`
     (`row/col` — якорь, `rows/cols` — размер footprint). Мест за столом — `Zone.tableChairs`.
+- `Venue.salesDisabled` — мероприятие «только афиша»: билеты продаёт заведение, страница
+  показывает описание с контактами без схемы/корзины/цен, `/register` отвечает 409, SEO без цен.
 - `Venue.venueName` / `venueAddress` — площадка и адрес (город всегда Баку), идут в
   JSON-LD `location` и на страницу концерта.
 - `Ticket` — одна строка на человека. Группа = общий `groupId`, равный id первого билета
@@ -115,6 +117,7 @@ AdminAuditLog                    (кто что сделал в админке)
 | GET | `/api/zones/:id/{seats,tables}` | — | |
 | POST | `/api/tickets/register` | — | корзина из нескольких зон → N билетов в одной транзакции |
 | GET | `/api/tickets/:id`, `/group/:groupId` | — | публичные, контакты урезаны |
+| GET | `/api/tickets/:id/pdf` | — | PDF-билет (`services/ticket-pdf.ts`, pdfkit + DejaVu); только если в заказе есть CONFIRMED. Тот же PDF вкладывается в письмо |
 | GET | `/api/tickets?status&venueId` | `tickets.view` | только билеты своих мероприятий |
 | PATCH | `/api/tickets/:id/status` | `tickets.edit` | подтверждение/отклонение — **на всю группу**; чужое мероприятие → 403 |
 | POST | `/api/tickets/:id/checkin`, `/group/:groupId/checkin` | `tickets.checkin` | Super Admin — любой билет, остальные — только свои события |
