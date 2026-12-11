@@ -1134,7 +1134,7 @@ export function ManagePanel() {
                     }`}
                   >
                     {label}
-                    <span className={`ml-1.5 text-xs ${isActive ? 'text-brand' : 'text-gray-400'}`}>
+                    <span className={`ml-1.5 text-xs ${isActive ? 'text-neutral-950/60' : 'text-gray-400'}`}>
                       {count}
                     </span>
                   </button>
