@@ -364,7 +364,7 @@ export function RegisterForm({ slug }: Props) {
         posterImage={effectivePosterSrc(venue)}
         ageRating={venue.ageRating}
         currency={currency}
-        minPrice={isPastEvent(venue) || venue.salesDisabled ? null : minPrice}
+        minPrice={isPastEvent(venue) || venue.salesDisabled || venue.soon ? null : minPrice}
         hasPriceRange={hasPriceRange}
       />
       <FormattedDescription html={localizedVenueDescription(venue, i18n.language)} className="text-sm text-gray-600 text-left" />
@@ -373,12 +373,15 @@ export function RegisterForm({ slug }: Props) {
 
   // Sales stop at the start time (the backend rejects later registrations too).
   // A listing-only event (salesDisabled) never sells here: the venue does, contacts are in
-  // the description. Both get the poster and description with a notice instead of the cart.
+  // the description. A SOON event may already have a seat map, but it stays hidden until the
+  // date is announced. All of them get the poster and description with a notice instead of the cart.
   const closedNotice = isPastEvent(venue)
     ? { title: t('register.pastTitle'), hint: t('register.pastHint') }
     : venue.salesDisabled
       ? { title: t('register.salesDisabledTitle'), hint: t('register.salesDisabledHint') }
-      : null;
+      : venue.soon
+        ? { title: t('common.soon'), hint: t('register.soonHint') }
+        : null;
   if (closedNotice) {
     return (
       <PublicLayout>

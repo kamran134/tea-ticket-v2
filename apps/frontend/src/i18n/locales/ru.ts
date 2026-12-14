@@ -114,6 +114,7 @@ const ru = {
     buy: 'Купить',
     priceFrom: 'от {{price}}',
     soonDetails: 'Дата и место проведения скоро будут опубликованы',
+    soonHint: 'Билеты появятся, когда мы объявим дату и место.',
     tableTitle: 'Стол {{number}}',
     registerError: 'Ошибка при регистрации',
     promoLabel: 'Промокод',

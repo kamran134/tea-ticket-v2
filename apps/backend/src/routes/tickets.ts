@@ -353,7 +353,8 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
         throw new AppError(ErrorCodes.EVENT_NOT_FOUND, 'Event not found', 404);
       }
       // salesDisabled: a listing-only event, the venue sells tickets itself.
-      if (!venue.active || venue.salesDisabled || (venue.date !== null && venue.date < now)) {
+      // soon: announced without a date, its seat map is not public yet.
+      if (!venue.active || venue.salesDisabled || venue.soon || (venue.date !== null && venue.date < now)) {
         throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Event is not available for purchase', 409);
       }
 

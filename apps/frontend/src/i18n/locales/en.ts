@@ -112,6 +112,7 @@ const en = {
     buy: 'Buy',
     priceFrom: 'from {{price}}',
     soonDetails: 'Date and venue will be announced soon',
+    soonHint: 'Tickets will be available once the date and venue are announced.',
     tableTitle: 'Table {{number}}',
     registerError: 'Registration error',
     promoLabel: 'Promo code',

@@ -112,6 +112,7 @@ const az = {
     buy: 'Al',
     priceFrom: '{{price}}-dən',
     soonDetails: 'Tarix və məkan tezliklə elan olunacaq',
+    soonHint: 'Tarix və məkan elan olunanda biletlər satışa çıxacaq.',
     tableTitle: 'Masa {{number}}',
     registerError: 'Qeydiyyat xətası',
     promoLabel: 'Promo kod',

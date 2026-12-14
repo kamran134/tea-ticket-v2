@@ -84,8 +84,9 @@ async function loadEventPage(prisma: PrismaClient, path: string, slug: string, n
   // Same cut-off as ticket registration (routes/tickets.ts): sales stop at the start time.
   if (venue.date !== null && venue.date < now) return { kind: 'past-event', path, event: { ...fields, posterImage, prices: [] } };
 
-  // A listing-only event has no prices of ours to show or to put into offers.
-  if (venue.salesDisabled) return { kind: 'event', path, event: { ...fields, posterImage, prices: [] } };
+  // A listing-only event has no prices of ours to show or to put into offers; those of a SOON
+  // event are not public yet.
+  if (venue.salesDisabled || venue.soon) return { kind: 'event', path, event: { ...fields, posterImage, prices: [] } };
 
   const zones = await loadZonesWithAvailability(prisma, venue.id);
   return {

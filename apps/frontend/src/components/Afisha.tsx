@@ -1,10 +1,8 @@
-import { effectivePosterSrc } from '../lib/posters';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatEventDate } from '../i18n/format';
 import { api } from '../services/api';
 import type { Venue } from '../types';
-import { EventShareActions } from './EventShareActions';
+import { EventCard } from './EventCard';
 import { PublicLayout } from './PublicLayout';
 import { SupportContact } from './SupportContact';
 import { TicketMark } from './TicketMark';
@@ -50,34 +48,7 @@ export function Afisha() {
 
           {venues !== null && venues.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {venues.map(v => (
-                <article
-                  key={v.id}
-                  data-testid={`event-card-${v.id}`}
-                  className="group bg-white rounded-2xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow"
-                >
-                  <div className="relative aspect-[4/3] bg-gradient-to-br from-brand/25 to-amber-100">
-                    <a href={`/e/${v.slug}`} className="absolute inset-0 overflow-hidden" tabIndex={-1} aria-hidden>
-                      {effectivePosterSrc(v) ? (
-                        <img
-                          src={effectivePosterSrc(v) ?? undefined}
-                          alt={t('afisha.posterAlt', { name: v.name })}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-brand/35">
-                          <TicketMark className="h-16 w-16" />
-                        </div>
-                      )}
-                    </a>
-                    <EventShareActions name={v.name} slug={v.slug} />
-                  </div>
-                  <a href={`/e/${v.slug}`} className="block p-4">
-                    <h2 data-testid="event-open" className="font-semibold text-gray-800 text-lg">{v.name}</h2>
-                    <p className="text-sm text-gray-500 mt-1">{v.date ? formatEventDate(v.date) : t('common.soon')}</p>
-                  </a>
-                </article>
-              ))}
+              {venues.map(v => <EventCard key={v.id} venue={v} />)}
             </div>
           )}
 

@@ -4,7 +4,8 @@ import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { resetRegisterRateLimit } from '../src/middleware/register-rate-limit';
-import { resetDatabase, seedSuperAdmin } from './helpers';
+import { loadSeoPage } from '../src/services/seo/pages';
+import { futureEventDate, resetDatabase, seedSuperAdmin } from './helpers';
 
 const prisma = new PrismaClient();
 let app: ReturnType<typeof createApp>['app'];
@@ -60,6 +61,27 @@ describe('SOON events', () => {
 
     const res = await request(app).get('/api/venues?upcoming=true').expect(200);
     expect(res.body.data.map((v: { name: string }) => v.name)).toEqual(['С датой', 'Скоро']);
+  });
+
+  it('keeps prices and booking closed while the event is SOON, even with zones set up', async () => {
+    const venue = await prisma.venue.create({ data: { name: 'Скоро', slug: 'soon-event', soon: true } });
+    const zone = await prisma.zone.create({
+      data: { venueId: venue.id, name: 'General', price: 25, capacity: 10, type: 'GENERAL' },
+    });
+    const order = {
+      name: 'Buyer',
+      phone: '+994501234567',
+      email: 'buyer@example.com',
+      venueId: venue.id,
+      items: [{ zoneId: zone.id, quantity: 1 }],
+    };
+    const refused = await request(app).post('/api/tickets/register').send(order).expect(409);
+    expect(refused.body.error.code).toBe('EVENT_NOT_AVAILABLE');
+    const page = await loadSeoPage(prisma, '/e/soon-event');
+    expect(page).toMatchObject({ kind: 'event', event: { prices: [] } });
+
+    await prisma.venue.update({ where: { id: venue.id }, data: { soon: false, date: futureEventDate() } });
+    await request(app).post('/api/tickets/register').send(order).expect(201);
   });
 
   it('lets an announced event take a date later', async () => {
