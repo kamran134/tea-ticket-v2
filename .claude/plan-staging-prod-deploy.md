@@ -50,7 +50,9 @@ GitHub и публичным ответам сайтов. На сервер по
   - свои `BACKEND_PORT`, `FRONTEND_PORT`, `POSTGRES_PORT`, `UPLOADS_PATH`;
   - свои `JWT_SECRET`, `POSTGRES_PASSWORD`, админ;
   - `KAPITAL_API_BASE_URL=https://txpgtst.kapitalbank.az/api` и тестовые логин/пароль;
-  - `EMAIL_ENABLED=false` (или отдельный ключ Resend), `TELEGRAM_*` и `META_*` пустые;
+  - письма работают: `EMAIL_ENABLED=true`, отдельный `RESEND_API_KEY` (только отправка),
+    `EMAIL_FROM="STAGING Bir Manat Band <адрес с прода>"`. Боевую базу на staging не копировать: в ней адреса покупателей;
+  - `TELEGRAM_*` и `META_*` пустые;
   - `BACKEND_TAG=bmb-staging`, `FRONTEND_TAG=bmb-staging`.
 - [ ] `.env` прода: `PUBLIC_FRONTEND_URL=https://tickets.birmanat.band`, `BACKEND_TAG=bmb`, `FRONTEND_TAG=bmb`.
       Без тегов ручной `docker compose up -d` возьмёт `:latest`, то есть образ tea-ticket.com.
