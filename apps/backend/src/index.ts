@@ -6,10 +6,10 @@ import { createApp } from './app';
 import { startCronJobs } from './services/cron';
 import { ensureBootstrapAdmin } from './services/bootstrap-admin';
 
-const { app, prisma, paymentService, emailJobProcessor } = createApp();
+const { app, prisma, paymentService, emailJobProcessor, metaConversions } = createApp();
 const PORT = process.env.PORT ?? 3000;
 
-startCronJobs({ prisma, paymentService, emailJobProcessor });
+startCronJobs({ prisma, paymentService, emailJobProcessor, metaConversions });
 
 // Seeds the preset roles and, on a fresh database, the first Super Admin.
 // Failing here would leave the admin panel unusable, so refuse to start.

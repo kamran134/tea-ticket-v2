@@ -21,11 +21,13 @@ Məlumat bilet tərtib etmək, onu e-poçta göndərmək, sifariş barədə əla
 
 Ödənişi Kapital Bank emal edir: kart məlumatları bankın səhifəsində daxil edilir. Bilet məktublarını Resend xidməti göndərir.
 
+Reklamı qiymətləndirmək və saytı daha rahat etmək üçün Meta Pixel və Microsoft Clarity istifadə edirik. Onlar ziyarət haqqında məlumat alır: səhifələr, hərəkətlər, IP ünvanı, brauzer və cookie faylları, Meta isə həm də sifarişin məbləğini. Ad, telefon və e-poçtu onlara ötürmürük.
+
 Məlumatı reklamçılara satmırıq. Administrator sifarişləri görür. Girişdə yalnız buraxılış üçün lazım olan yoxlanılır.
 
 4. Brauzer
 
-Sayt dildə və tərtibat mövzusunu brauzerdə yadda saxlayır.
+Sayt dili və tərtibat mövzusunu brauzerdə yadda saxlayır. Meta və Clarity cookie faylları saxlayır. Onları brauzerin parametrlərində silmək və ya bloklamaq olar.
 
 5. Sizin hüquqlarınız
 

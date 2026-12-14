@@ -61,6 +61,7 @@ GridTemplate (глобальный, не привязан к Venue)
 AdminUser ──< AdminRole          (одна роль на пользователя, permissions String[])
       └────< Venue               (createdById, onDelete SetNull)
 AdminAuditLog                    (кто что сделал в админке)
+Payment ──1 MetaConversion       (серверное событие Purchase для Meta)
 CheckinPass >── Venue            (ссылка контролёра: sha256 секрета, сгорает в полночь дня события)
 ```
 
@@ -155,6 +156,19 @@ Env — по `.env.example`. Первый Super Admin создаётся при 
 
 Тестов, ESLint и Prettier в проекте **нет** — `// eslint-disable-next-line` в коде ничего не
 отключает, конфига не существует.
+
+## Аналитика (Meta Pixel, Conversions API, Clarity)
+
+- Компоненты зовут только `apps/frontend/src/lib/analytics/index.ts`. Воронка: `PageView` → `ViewContent` →
+  `AddToCart` → `InitiateCheckout` (бронь) → `AddPaymentInfo` (уход в банк) → `Purchase`.
+- ID вшиваются при сборке (`VITE_META_PIXEL_ID`, `VITE_CLARITY_PROJECT_ID`, значения в `bmb-deploy.yml`).
+  Пусто = выключено.
+- **На `/ticket`, `/manage`, `/admin` скрипты Meta и Clarity не грузить**: в адресе билета его id и `returnToken`,
+  на странице контакты и QR. События с `/ticket` уходят отдельным запросом с чистым адресом (`sendDetached`).
+  Новые поля с личными данными на публичных страницах помечать `data-clarity-mask="true"`.
+- `Purchase` дублирует бэкенд (`services/meta`, таблица `MetaConversion`, cron раз в минуту), чтобы учесть тех, кто
+  не вернулся из банка. Общий `event_id` = `Payment.id`, дубли убирает Meta. Включается `META_PIXEL_ID` +
+  `META_CAPI_ACCESS_TOKEN` в `.env` сервера. Имя, телефон и email в Meta не передаём.
 
 ## Сканер на входе и ссылки контролёров
 

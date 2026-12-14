@@ -37,6 +37,7 @@ import {
   type EmailJobProcessor,
   type TicketEmailSender,
 } from './services/email';
+import { createMetaConversions, loadMetaConversionsConfig, type MetaConversions } from './services/meta';
 
 export interface AppContext {
   app: Express;
@@ -44,12 +45,14 @@ export interface AppContext {
   paymentService: PaymentService;
   emailJobProcessor: EmailJobProcessor;
   emailConfig: EmailConfig;
+  metaConversions: MetaConversions;
 }
 
 export function createApp(options?: {
   prisma?: PrismaClient;
   paymentService?: PaymentService;
   emailSender?: TicketEmailSender;
+  metaConversions?: MetaConversions;
 }): AppContext {
   const prisma = options?.prisma ?? sharedPrisma;
   const providerConfig = loadPaymentProviderConfig();
@@ -66,6 +69,8 @@ export function createApp(options?: {
   const emailRuntime = createEmailRuntime(prisma, {
     sender: options?.emailSender,
   });
+  const metaConversions =
+    options?.metaConversions ?? createMetaConversions(prisma, loadMetaConversionsConfig());
   setTicketsEmailProcessor(emailRuntime.processor);
   setTicketsPaymentService(paymentService);
 
@@ -124,7 +129,7 @@ export function createApp(options?: {
   app.use('/api/zones', zonesRouter);
   app.use('/api/grid-templates', gridTemplatesRouter);
   app.use('/api/promo-codes', promoCodesRouter);
-  app.use('/api/payments', paymentsRouter(paymentService));
+  app.use('/api/payments', paymentsRouter(paymentService, metaConversions));
   app.use('/api/seo', seoRouter);
   app.use('/buy', buyRouter);
 
@@ -146,5 +151,6 @@ export function createApp(options?: {
     paymentService,
     emailJobProcessor: emailRuntime.processor,
     emailConfig: emailRuntime.config,
+    metaConversions,
   };
 }

@@ -7,17 +7,19 @@ import { logScope } from '../middleware/requestId';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
 import { AuditActions, recordAudit } from '../services/audit';
 import { prisma } from '../db';
+import { metaAttributionSchema, type MetaConversions } from '../services/meta';
 import { assertVenueAccess, venueReadWhere } from '../services/venue-access';
 
 const createSchema = z.object({
   ticketId: z.string().min(1),
+  attribution: metaAttributionSchema,
 });
 
 const statusQuerySchema = z.object({
   token: z.string().min(1),
 });
 
-export function paymentsRouter(paymentService: PaymentService): Router {
+export function paymentsRouter(paymentService: PaymentService, metaConversions: MetaConversions): Router {
   const router = Router();
 
   router.post('/', async (req, res) => {
@@ -31,6 +33,11 @@ export function paymentsRouter(paymentService: PaymentService): Router {
         paymentId: payment.paymentId,
         ticketId: parsed.data.ticketId,
         amount: payment.amount,
+      });
+      await metaConversions.recordAttribution(payment.paymentId, {
+        ...parsed.data.attribution,
+        clientIp: req.ip,
+        clientUserAgent: req.get('user-agent'),
       });
       return res.status(201).json({ success: true, data: payment });
     } catch (err) {

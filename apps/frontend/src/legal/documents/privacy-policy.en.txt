@@ -21,11 +21,13 @@ We use this data to issue the ticket, email it to you, contact you about the ord
 
 Payments are processed by Kapital Bank: card details are entered on the bank's side. Ticket emails are sent by Resend.
 
+We use Meta Pixel and Microsoft Clarity to measure advertising and improve the site. They receive visit data: pages, actions, IP address, browser and cookies; Meta also receives the order amount. We do not send them your name, phone number or email.
+
 We do not sell data to advertisers. The administrator can see orders. At the entrance, staff only see what is needed to let you in.
 
 4. Browser
 
-The site remembers your language and theme in the browser.
+The site remembers your language and theme in the browser. Meta and Clarity store cookies. You can delete or block them in your browser settings.
 
 5. Your rights
 

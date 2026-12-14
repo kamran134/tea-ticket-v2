@@ -32,6 +32,7 @@ import type {
   CheckinSession,
   CheckinStats,
 } from '../types';
+import type { MetaAttribution } from '../lib/analytics';
 import { CHECKIN_PASS_HEADER, getStoredPass } from '../lib/scannerPass';
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
@@ -399,10 +400,10 @@ export const api = {
     });
   },
 
-  async createPayment(ticketId: string): Promise<CreatePaymentResult> {
+  async createPayment(ticketId: string, attribution?: MetaAttribution): Promise<CreatePaymentResult> {
     return request('/api/payments', {
       method: 'POST',
-      body: JSON.stringify({ ticketId }),
+      body: JSON.stringify({ ticketId, ...(attribution && { attribution }) }),
     });
   },
 

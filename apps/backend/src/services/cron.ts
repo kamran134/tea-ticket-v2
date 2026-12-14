@@ -7,6 +7,7 @@ import {
   createEmailRuntime,
   type EmailJobProcessor,
 } from './email';
+import { createMetaConversions, loadMetaConversionsConfig, type MetaConversions } from './meta';
 
 let started = false;
 
@@ -14,6 +15,7 @@ export function startCronJobs(options?: {
   prisma?: PrismaClient;
   paymentService?: PaymentService;
   emailJobProcessor?: EmailJobProcessor;
+  metaConversions?: MetaConversions;
 }): void {
   if (started || process.env.NODE_ENV === 'test') {
     return;
@@ -46,6 +48,8 @@ export function startCronJobs(options?: {
     })();
   const emailJobProcessor =
     options?.emailJobProcessor ?? createEmailRuntime(prisma).processor;
+  const metaConversions =
+    options?.metaConversions ?? createMetaConversions(prisma, loadMetaConversionsConfig());
 
   // Expiry polls the bank once more for sessions that are about to expire, so a
   // payment made in the last seconds of the hold confirms instead of losing the race.
@@ -83,6 +87,16 @@ export function startCronJobs(options?: {
         console.log(`[cron] processed ${result.processed} email jobs`);
       }
     });
+  });
+
+  // Paid orders for Meta ads statistics; a no-op unless META_CAPI_ACCESS_TOKEN is set.
+  cron.schedule('* * * * *', () => {
+    void metaConversions
+      .processBatch()
+      .then(({ sent }) => {
+        if (sent > 0) console.log(`[cron] sent ${sent} Meta purchase events`);
+      })
+      .catch(err => console.error('[cron] Meta conversions failed:', err));
   });
 }
 

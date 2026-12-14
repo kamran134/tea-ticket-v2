@@ -17,6 +17,7 @@ import {
   toggleSeatInCart,
   type CartLine,
 } from '../lib/cart';
+import { trackAddToCart, trackInitiateCheckout, trackViewContent } from '../lib/analytics';
 import { SeatPicker } from './SeatPicker';
 import { TablePicker } from './TablePicker';
 import { VenueGridMap } from './VenueGridMap';
@@ -92,6 +93,10 @@ export function RegisterForm({ slug }: Props) {
   }, [slug]);
 
   useEffect(() => {
+    if (venue && !isPastEvent(venue)) trackViewContent(venue.slug);
+  }, [venue]);
+
+  useEffect(() => {
     if (!venue) return;
     api.getZones(venue.id).then(setZones);
   }, [venue]);
@@ -133,6 +138,11 @@ export function RegisterForm({ slug }: Props) {
   }
   const cartCount = countCart(cart);
   const cartTotal = sumCart(cart);
+
+  useEffect(() => {
+    if (venue && cartCount > 0) trackAddToCart(venue.slug);
+  }, [venue, cartCount]);
+
   const checkoutItems = useMemo(() => toCheckoutItems(cart), [cart]);
   const payable = quote?.total ?? cartTotal;
 
@@ -295,6 +305,7 @@ export function RegisterForm({ slug }: Props) {
         ...(guestNames.length > 0 && { guestNames }),
         ...(quote && appliedCode ? { promoCode: quote.code } : {}),
       });
+      trackInitiateCheckout({ slug: venue.slug, value: result.totalPrice, quantity: cartCount });
       window.location.href = `/ticket?id=${result.id}&new=1`;
     } catch (err: unknown) {
       setError(translateApiError(err, 'register.registerError'));
@@ -612,7 +623,8 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            <div>
+            {/* data-clarity-mask: buyer and guest contacts must not reach session recordings. */}
+            <div data-clarity-mask="true">
               <label htmlFor="register-name" className="block text-sm font-medium text-gray-700 mb-1">{t('register.yourName')}</label>
               <input
                 id="register-name"
@@ -625,7 +637,7 @@ export function RegisterForm({ slug }: Props) {
               />
             </div>
 
-            <div>
+            <div data-clarity-mask="true">
               <label htmlFor="register-phone" className="block text-sm font-medium text-gray-700 mb-1">{t('register.phoneLabel')}</label>
               <PhoneInput
                 international
@@ -642,7 +654,7 @@ export function RegisterForm({ slug }: Props) {
               )}
             </div>
 
-            <div>
+            <div data-clarity-mask="true">
               <label htmlFor="register-email" className="block text-sm font-medium text-gray-700 mb-1">{t('register.emailLabel')}</label>
               <input
                 id="register-email"
@@ -675,7 +687,7 @@ export function RegisterForm({ slug }: Props) {
                     {t('register.guestDefaultHint')}
                   </p>
                 ) : (
-                  <div className="space-y-2 mt-2">
+                  <div data-clarity-mask="true" className="space-y-2 mt-2">
                     {guestNameInputs.map((val, i) => (
                       <input
                         key={i}

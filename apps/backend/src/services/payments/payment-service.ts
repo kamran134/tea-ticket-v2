@@ -13,6 +13,7 @@ import type { ProviderPaymentState, ProviderPaymentStatus, WebhookEvent } from '
 import { ACTIVE_PAYMENT_STATUSES, RefundDeclinedError, TERMINAL_PAYMENT_STATUSES } from './types';
 import { expireStaleBookings as expireBookings, expireStalePayments as expirePayments } from '../booking-expiry';
 import { enqueueTicketConfirmedEmail } from '../email';
+import { enqueueMetaPurchase } from '../meta';
 import { ErrorCodes } from '../../errors';
 import { logScope } from '../../middleware/requestId';
 
@@ -664,6 +665,7 @@ export class PaymentService {
 
     if (updated.count > 0) {
       await enqueueTicketConfirmedEmail(tx, checkoutId, tickets);
+      await enqueueMetaPurchase(tx, paymentId);
     }
   }
 

@@ -62,6 +62,11 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-Bir Manat Band <no-reply@tea-ticket.com>}
       EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-support@birmanat.band}
       EMAIL_MAX_ATTEMPTS: ${EMAIL_MAX_ATTEMPTS:-5}
+      # Meta Conversions API: server-side Purchase events. Off unless both id and token are set.
+      META_PIXEL_ID: ${META_PIXEL_ID:-}
+      META_CAPI_ACCESS_TOKEN: ${META_CAPI_ACCESS_TOKEN:-}
+      META_TEST_EVENT_CODE: ${META_TEST_EVENT_CODE:-}
+      META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     depends_on:

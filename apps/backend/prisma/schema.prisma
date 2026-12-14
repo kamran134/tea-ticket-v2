@@ -322,6 +322,7 @@ model Payment {
   updatedAt         DateTime            @updatedAt
   webhookEvents     PaymentWebhookEvent[]
   refunds           PaymentRefund[]
+  metaConversion    MetaConversion?
 
   @@index([checkoutId])
   @@index([checkoutId, status])
@@ -361,6 +362,36 @@ model PaymentWebhookEvent {
 
   @@unique([provider, providerEventId])
   @@index([paymentId])
+}
+
+// WAITING: the buyer went to the bank; PENDING: paid, to be sent by the cron.
+enum MetaConversionStatus {
+  WAITING
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+// Server-side Purchase event for Meta ads (services/meta). The browser identifiers are
+// kept only until the event is sent or given up on.
+model MetaConversion {
+  id              String               @id @default(cuid())
+  paymentId       String               @unique
+  status          MetaConversionStatus @default(WAITING)
+  fbp             String?
+  fbc             String?
+  clientIp        String?
+  clientUserAgent String?
+  attempts        Int                  @default(0)
+  nextAttemptAt   DateTime             @default(now())
+  lockedAt        DateTime?
+  lastError       String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  payment         Payment              @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
 }
 
 enum EmailJobType {
