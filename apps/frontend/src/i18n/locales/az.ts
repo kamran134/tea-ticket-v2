@@ -36,6 +36,14 @@ const az = {
     themeLight: 'açıq tema',
     themeDark: 'tünd tema',
   },
+  cookies: {
+    title: 'Cookie faylları',
+    text: 'Reklamı qiymətləndirmək və saytı təkmilləşdirmək üçün Meta Pixel və Microsoft Clarity istifadə edirik. Onlar cookie faylları saxlayır. Razılığınız olmadan onları işə salmırıq.',
+    more: 'Ətraflı',
+    accept: 'Qəbul et',
+    decline: 'İmtina et',
+    settings: 'Cookie parametrləri',
+  },
   footer: {
     tagline: 'Korporativ tədbirlər, toy və festivallar üçün Bakının premium kover qrupu.',
     contactTitle: 'Əlaqə',

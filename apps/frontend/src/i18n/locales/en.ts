@@ -36,6 +36,14 @@ const en = {
     themeLight: 'light theme',
     themeDark: 'dark theme',
   },
+  cookies: {
+    title: 'Cookies',
+    text: 'We use Meta Pixel and Microsoft Clarity to measure advertising and improve the site. They store cookies. We do not turn them on without your consent.',
+    more: 'Learn more',
+    accept: 'Accept',
+    decline: 'Decline',
+    settings: 'Cookie settings',
+  },
   footer: {
     tagline: 'Premium Baku cover band for corporate events, weddings and festivals.',
     contactTitle: 'Contacts',

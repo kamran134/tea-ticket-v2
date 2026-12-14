@@ -27,7 +27,7 @@ We do not sell data to advertisers. The administrator can see orders. At the ent
 
 4. Browser
 
-The site remembers your language and theme in the browser. Meta and Clarity store cookies. You can delete or block them in your browser settings.
+The site remembers your language and theme in the browser. Meta and Clarity store cookies. You can delete or block them in your browser settings. We ask visitors from Europe for consent first; the choice can be changed at the bottom of the site.
 
 5. Your rights
 

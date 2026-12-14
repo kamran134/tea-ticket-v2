@@ -27,7 +27,7 @@ Məlumatı reklamçılara satmırıq. Administrator sifarişləri görür. Giri�
 
 4. Brauzer
 
-Sayt dili və tərtibat mövzusunu brauzerdə yadda saxlayır. Meta və Clarity cookie faylları saxlayır. Onları brauzerin parametrlərində silmək və ya bloklamaq olar.
+Sayt dili və tərtibat mövzusunu brauzerdə yadda saxlayır. Meta və Clarity cookie faylları saxlayır. Onları brauzerin parametrlərində silmək və ya bloklamaq olar. Avropadan olan ziyarətçilərdən əvvəlcə razılıq soruşuruq, seçimi saytın aşağı hissəsində dəyişmək olar.
 
 5. Sizin hüquqlarınız
 

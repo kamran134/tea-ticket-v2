@@ -110,6 +110,14 @@ describe('Meta purchase events', () => {
     expect((await startPayment('nonsense')).paymentId).toBeTruthy();
   });
 
+  it('stores and reports nothing without the buyer\'s consent', async () => {
+    await startPayment(null);
+    await payAtBank();
+    await meta.processBatch();
+    expect(await prisma.metaConversion.count()).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('stores nothing when the Conversions API is not configured', async () => {
     app = createApp({ prisma, paymentService }).app;
     await startPayment();

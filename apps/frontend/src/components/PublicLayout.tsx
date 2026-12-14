@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { CookieConsent } from './CookieConsent';
 import { Footer } from './Footer';
 import { Header } from './Header';
 
@@ -14,6 +15,7 @@ export function PublicLayout({ children, className = '' }: Props) {
       <Header />
       <div className="flex-1 flex flex-col pt-[72px] sm:pt-[86px]">{children}</div>
       <Footer />
+      <CookieConsent />
     </div>
   );
 }

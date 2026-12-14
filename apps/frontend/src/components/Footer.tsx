@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import brandLogo from '../assets/brand-logo.png';
+import { hasConsentSettings, openConsentSettings } from '../lib/analytics';
 import { LEGAL_PAGES } from '../legal/pages';
 import {
   WHATSAPP_URL,
@@ -97,6 +98,17 @@ export function Footer() {
                 </a>
               </li>
             ))}
+            {hasConsentSettings() && (
+              <li>
+                <button
+                  type="button"
+                  onClick={openConsentSettings}
+                  className="text-left hover:text-[var(--footer-accent)]"
+                >
+                  {t('cookies.settings')}
+                </button>
+              </li>
+            )}
           </ul>
         </div>
       </div>

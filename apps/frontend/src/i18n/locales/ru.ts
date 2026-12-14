@@ -36,6 +36,14 @@ const ru = {
     themeLight: 'светлую тему',
     themeDark: 'тёмную тему',
   },
+  cookies: {
+    title: 'Файлы cookie',
+    text: 'Мы используем Meta Pixel и Microsoft Clarity, чтобы оценивать рекламу и улучшать сайт. Они сохраняют cookie. Без вашего согласия мы их не включаем.',
+    more: 'Подробнее',
+    accept: 'Принять',
+    decline: 'Отклонить',
+    settings: 'Настройки cookie',
+  },
   footer: {
     tagline: 'Премиальная кавер-группа Баку для корпоративов, свадеб и фестивалей.',
     contactTitle: 'Контакты',

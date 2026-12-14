@@ -49,6 +49,10 @@ function pixelId(): string | null {
   return /^\d+$/.test(id) ? id : null;
 }
 
+export function isPixelConfigured(): boolean {
+  return pixelId() !== null;
+}
+
 /** Official bootstrap: calls are queued until fbevents.js takes over. */
 function installFbq(): Fbq {
   const fbq = ((...args: unknown[]) => {
@@ -107,15 +111,14 @@ function readCookie(name: string): string | undefined {
   return pair?.slice(prefix.length) || undefined;
 }
 
-/** Undefined when the pixel is off or left no cookies (blocked, never loaded). */
-export function readMetaAttribution(): MetaAttribution | undefined {
+/** Empty when the pixel left no cookies (blocked, never loaded). */
+export function readAdCookies(): MetaAttribution {
   try {
-    if (!pixelId()) return undefined;
     const fbp = readCookie('_fbp');
     const fbc = readCookie('_fbc');
-    return fbp || fbc ? { ...(fbp && { fbp }), ...(fbc && { fbc }) } : undefined;
+    return { ...(fbp && { fbp }), ...(fbc && { fbc }) };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -142,7 +145,7 @@ export function sendDetached(
     for (const [key, value] of Object.entries(eventData(content))) {
       params.set(`cd[${key}]`, Array.isArray(value) ? JSON.stringify(value) : String(value));
     }
-    for (const [key, value] of Object.entries(readMetaAttribution() ?? {})) params.set(key, value);
+    for (const [key, value] of Object.entries(readAdCookies())) params.set(key, value);
     if (eventId) params.set('eid', eventId);
 
     void fetch(url.toString(), {

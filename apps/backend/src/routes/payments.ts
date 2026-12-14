@@ -34,11 +34,14 @@ export function paymentsRouter(paymentService: PaymentService, metaConversions: 
         ticketId: parsed.data.ticketId,
         amount: payment.amount,
       });
-      await metaConversions.recordAttribution(payment.paymentId, {
-        ...parsed.data.attribution,
-        clientIp: req.ip,
-        clientUserAgent: req.get('user-agent'),
-      });
+      // Absent when the buyer did not consent to analytics: then nothing about them is stored.
+      if (parsed.data.attribution) {
+        await metaConversions.recordAttribution(payment.paymentId, {
+          ...parsed.data.attribution,
+          clientIp: req.ip,
+          clientUserAgent: req.get('user-agent'),
+        });
+      }
       return res.status(201).json({ success: true, data: payment });
     } catch (err) {
       if (err instanceof PaymentError) {

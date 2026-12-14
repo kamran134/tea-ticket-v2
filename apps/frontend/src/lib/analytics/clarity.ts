@@ -12,16 +12,27 @@ declare global {
   }
 }
 
-export function initClarity(): void {
+function projectId(): string | null {
+  const id = import.meta.env.VITE_CLARITY_PROJECT_ID?.trim() ?? '';
+  return /^[a-z0-9]+$/i.test(id) ? id : null;
+}
+
+export function isClarityConfigured(): boolean {
+  return projectId() !== null;
+}
+
+/** `consentGiven`: the visitor was asked and accepted; Clarity limits itself in Europe without it. */
+export function initClarity({ consentGiven }: { consentGiven: boolean }): void {
   safely(() => {
-    const id = import.meta.env.VITE_CLARITY_PROJECT_ID?.trim() ?? '';
-    if (!/^[a-z0-9]+$/i.test(id) || window.clarity) return;
+    const id = projectId();
+    if (!id || window.clarity) return;
 
     // Official bootstrap: calls are queued until the script takes over.
     const clarity: Clarity = (...args) => {
       (clarity.q ??= []).push(args);
     };
     window.clarity = clarity;
+    if (consentGiven) clarity('consentv2', { ad_Storage: 'granted', analytics_Storage: 'granted' });
 
     const script = document.createElement('script');
     script.async = true;

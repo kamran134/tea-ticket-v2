@@ -7,12 +7,18 @@ describe('analytics', () => {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<undefined>>(async () => undefined);
   const appendChild = vi.fn<(script: { src?: string }) => void>();
   let storage: Map<string, string>;
+  let local: Map<string, string>;
+
+  const setTimeZone = (timeZone: string) =>
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockReturnValue({ timeZone } as Intl.ResolvedDateTimeFormatOptions);
 
   beforeEach(() => {
     vi.resetModules();
     fetchMock.mockClear();
     appendChild.mockClear();
     storage = new Map();
+    local = new Map();
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('window', { location: { href: PAGE, origin: 'https://tickets.example' } });
     vi.stubGlobal('document', {
@@ -25,11 +31,17 @@ describe('analytics', () => {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),
     });
+    setTimeZone('Asia/Baku');
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => local.get(key) ?? null,
+      setItem: (key: string, value: string) => local.set(key, value),
+    });
     vi.stubEnv('VITE_META_PIXEL_ID', '123456789');
     vi.stubEnv('VITE_CLARITY_PROJECT_ID', 'abc123');
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -111,7 +123,7 @@ describe('analytics', () => {
     const analytics = await load();
     expect(analytics.readMetaAttribution()).toEqual({ fbp: 'fb.1.1.2', fbc: 'fb.1.1.click' });
     vi.stubGlobal('document', { cookie: 'other=1' });
-    expect(analytics.readMetaAttribution()).toBeUndefined();
+    expect(analytics.readMetaAttribution()).toEqual({});
   });
 
   it('never throws into the purchase flow', async () => {
@@ -122,5 +134,97 @@ describe('analytics', () => {
       analytics.trackInitiateCheckout(sale);
       analytics.trackPurchase('pay-1', sale);
     }).not.toThrow();
+  });
+
+  describe('in Europe', () => {
+    const reload = vi.fn();
+
+    beforeEach(() => {
+      reload.mockClear();
+      setTimeZone('Europe/Berlin');
+      vi.stubGlobal('window', {
+        location: { href: PAGE, origin: 'https://tickets.example', hostname: 'tickets.example', reload },
+      });
+    });
+
+    it('loads and sends nothing before the visitor accepts', async () => {
+      const analytics = await load();
+      analytics.initAnalytics();
+      analytics.trackViewContent('concert');
+      analytics.trackInitiateCheckout(sale);
+      analytics.trackAddPaymentInfo('pay-1', sale);
+      analytics.trackPurchase('pay-1', sale);
+      expect(analytics.needsConsentAnswer()).toBe(true);
+      expect(analytics.readMetaAttribution()).toBeUndefined();
+      expect(appendChild).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('reports earlier steps on acceptance and remembers the answer', async () => {
+      const analytics = await load();
+      analytics.initAnalytics();
+      analytics.trackViewContent('concert');
+      analytics.answerConsent('granted');
+      expect(appendChild).toHaveBeenCalledTimes(2);
+      expect(window.fbq?.queue.map(args => args[1])).toContain('ViewContent');
+      expect(window.clarity?.q?.[0][0]).toBe('consentv2');
+
+      vi.resetModules();
+      const nextPage = await load();
+      nextPage.initAnalytics();
+      expect(nextPage.needsConsentAnswer()).toBe(false);
+      nextPage.trackPurchase('pay-1', sale);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays off after a refusal, also on the next page', async () => {
+      const analytics = await load();
+      analytics.initAnalytics();
+      analytics.trackViewContent('concert');
+      analytics.answerConsent('denied');
+      vi.resetModules();
+      const nextPage = await load();
+      nextPage.initAnalytics();
+      nextPage.trackPurchase('pay-1', sale);
+      expect(nextPage.needsConsentAnswer()).toBe(false);
+      expect(nextPage.hasConsentSettings()).toBe(true);
+      expect(nextPage.readMetaAttribution()).toBeUndefined();
+      expect(appendChild).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    });
+
+    it('reloads the page when consent is withdrawn, to stop running scripts', async () => {
+      const analytics = await load();
+      analytics.initAnalytics();
+      analytics.answerConsent('granted');
+      analytics.answerConsent('denied');
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('never opens the banner or loads scripts on the ticket page', async () => {
+      const analytics = await load();
+      expect(analytics.needsConsentAnswer()).toBe(false);
+      analytics.answerConsent('granted');
+      expect(appendChild).not.toHaveBeenCalled();
+    });
+
+    it('does not ask when no analytics tool is configured', async () => {
+      vi.stubEnv('VITE_META_PIXEL_ID', '');
+      vi.stubEnv('VITE_CLARITY_PROJECT_ID', '');
+      const analytics = await load();
+      analytics.initAnalytics();
+      expect(analytics.needsConsentAnswer()).toBe(false);
+      expect(analytics.hasConsentSettings()).toBe(false);
+    });
+  });
+
+  it.each([
+    ['Asia/Baku', false], ['Europe/Moscow', false], ['Europe/Istanbul', false], ['America/New_York', false],
+    ['Europe/Berlin', true], ['Europe/London', true], ['Europe/Zurich', true], ['Asia/Nicosia', true],
+    ['Atlantic/Canary', true], ['UTC', true], [undefined, true],
+  ])('asks in %s: %s', async (timeZone, expected) => {
+    const { requiresConsent } = await import('./consent');
+    expect(requiresConsent(timeZone)).toBe(expected);
   });
 });
