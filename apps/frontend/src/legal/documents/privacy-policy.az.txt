@@ -25,7 +25,7 @@ Məlumatı reklamçılara satmırıq. Administrator sifarişləri görür. Giri�
 
 4. Brauzer
 
-Sayt dildə və tərtibat mövzusunu brauzerdə yadda saxlayır. Üçüncü tərəf analitikası və reklam piksellərindən istifadə etmirik.
+Sayt dildə və tərtibat mövzusunu brauzerdə yadda saxlayır.
 
 5. Sizin hüquqlarınız
 

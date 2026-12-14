@@ -6,7 +6,7 @@ Fərdi sahibkar ANDREEV ALEKSEI tədbirlər üçün elektron biletlər satır. B
 
 2. Bron və ödəniş
 
-Seçilmiş yerlər 15 dəqiqə saxlanılır. Ödəniş Kapital Bank-ın təhlükəsiz səhifəsində keçir. Bu müddətdə ödəməsəniz, bron ləğv olunur. Uğurlu ödənişdən sonra bilet e-poçta gəlir və keçid ilə açılır.
+Seçilmiş yerlər 10 dəqiqə saxlanılır. Ödəniş Kapital Bank-ın təhlükəsiz səhifəsində keçir. Bu müddətdə ödəməsəniz, bron ləğv olunur. Uğurlu ödənişdən sonra bilet e-poçta gəlir və keçid ilə açılır.
 
 Alış üçün ad, telefon və e-poçt lazımdır. Qonaqların adlarını istəyə görə qeyd etmək olar.
 

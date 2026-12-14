@@ -6,7 +6,7 @@ Fərdi sahibkar ANDREEV ALEKSEI sells electronic tickets for events. By buying a
 
 2. Booking and payment
 
-Selected seats are held for 15 minutes. Payment is made on Kapital Bank's secure page. If you do not pay in time, the hold is released. After a successful payment the ticket is emailed to you and is also available via a link.
+Selected seats are held for 10 minutes. Payment is made on Kapital Bank's secure page. If you do not pay in time, the hold is released. After a successful payment the ticket is emailed to you and is also available via a link.
 
 To buy a ticket you need a name, phone number and email. Guest names are optional.
 

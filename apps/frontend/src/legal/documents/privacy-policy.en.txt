@@ -25,7 +25,7 @@ We do not sell data to advertisers. The administrator can see orders. At the ent
 
 4. Browser
 
-The site remembers your language and theme in the browser. We do not use third-party analytics or advertising pixels.
+The site remembers your language and theme in the browser.
 
 5. Your rights
 

@@ -4,7 +4,7 @@ import { ABOUT_COPY, BAND_WEBSITE_URL } from '../legal/about';
 import { LegalDocument } from '../legal/LegalDocument';
 import { isLegalDocumentId, LEGAL_TEXTS, type LegalPageDef } from '../legal/pages';
 import { resolveLegalText } from '../legal/resolve';
-import { EMAIL, PHONE_DISPLAY, PHONE_HREF } from '../lib/site';
+import { BOOKING_EMAIL, PHONE_DISPLAY, PHONE_HREF } from '../lib/site';
 import { isLang, type Lang } from '../i18n/types';
 import { BackLink } from './BackLink';
 import { PublicLayout } from './PublicLayout';
@@ -91,8 +91,8 @@ function AboutContent({ lang }: { lang: Lang }) {
       <div>
         <p className="font-semibold text-gray-800">{copy.bookingTitle}</p>
         <p className="mt-1">
-          <a href={`mailto:${EMAIL}`} className="text-brand hover:underline">
-            {EMAIL}
+          <a href={`mailto:${BOOKING_EMAIL}`} className="text-brand hover:underline">
+            {BOOKING_EMAIL}
           </a>
         </p>
         <p>
