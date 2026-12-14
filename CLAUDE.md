@@ -169,6 +169,7 @@ Env — по `.env.example`. Первый Super Admin создаётся при 
 - `Purchase` дублирует бэкенд (`services/meta`, таблица `MetaConversion`, cron раз в минуту), чтобы учесть тех, кто
   не вернулся из банка. Общий `event_id` = `Payment.id`, дубли убирает Meta. Включается `META_PIXEL_ID` +
   `META_CAPI_ACCESS_TOKEN` в `.env` сервера. Имя, телефон и email в Meta не передаём.
+- Суммы в Meta уходят в USD по курсу 1.70 (`AZN_PER_USD`, константа и на фронте, и на бэкенде).
 
 ## Сканер на входе и ссылки контролёров
 

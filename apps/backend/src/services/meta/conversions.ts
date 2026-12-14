@@ -17,6 +17,11 @@ const MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60_000;
 /** A payment still unpaid by then never will be (see LATE_PAYMENT_WINDOW_MS). */
 const UNPAID_RETENTION_MS = 24 * 60 * 60_000;
 const USER_AGENT_MAX_LENGTH = 512;
+/**
+ * Payments are in manat, Meta gets dollars. The manat is pegged at 1.70 per dollar. Keep in
+ * step with the browser pixel (frontend lib/analytics/metaPixel.ts): both report the same sale.
+ */
+const AZN_PER_USD = 1.7;
 
 /** What identifies the browser to Meta. Dropped as soon as the event is settled. */
 const CLEARED_ATTRIBUTION = { fbp: null, fbc: null, clientIp: null, clientUserAgent: null };
@@ -139,8 +144,8 @@ export function createMetaConversions(
         ...(conversion.fbc && { fbc: conversion.fbc }),
       },
       custom_data: {
-        currency: 'AZN',
-        value: payment.amount.toNumber(),
+        currency: 'USD',
+        value: Math.round((payment.amount.toNumber() / AZN_PER_USD) * 100) / 100,
         content_type: 'product',
         content_ids: [slug],
         num_items: tickets.length,

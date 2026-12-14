@@ -10,7 +10,10 @@ import { safely } from './safely';
 
 const SCRIPT_URL = 'https://connect.facebook.net/en_US/fbevents.js';
 const ENDPOINT = 'https://www.facebook.com/tr/';
-const CURRENCY = 'AZN';
+// Prices are in manat, Meta gets dollars. The manat is pegged at 1.70 per dollar. Keep in step
+// with AZN_PER_USD in the backend (services/meta/conversions.ts): both report the same sale.
+const CURRENCY = 'USD';
+const AZN_PER_USD = 1.7;
 
 type Fbq = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
@@ -30,6 +33,7 @@ declare global {
 
 export interface EventContent {
   slug: string;
+  /** In manat, as shown to the buyer. */
   value?: number;
   quantity?: number;
 }
@@ -79,11 +83,15 @@ export function initMetaPixel(): void {
   });
 }
 
+function aznToUsd(amount: number): number {
+  return Math.round((amount / AZN_PER_USD) * 100) / 100;
+}
+
 function eventData({ slug, value, quantity }: EventContent): Record<string, unknown> {
   return {
     content_type: 'product',
     content_ids: [slug],
-    ...(value !== undefined && Number.isFinite(value) && { value, currency: CURRENCY }),
+    ...(value !== undefined && Number.isFinite(value) && { value: aznToUsd(value), currency: CURRENCY }),
     ...(quantity !== undefined && { num_items: quantity }),
   };
 }

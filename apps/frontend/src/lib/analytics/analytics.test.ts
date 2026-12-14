@@ -88,8 +88,8 @@ describe('analytics', () => {
     }
     const params = new URL(fetchMock.mock.calls[1][0]).searchParams;
     expect(params.get('ev')).toBe('Purchase');
-    expect(params.get('cd[value]')).toBe('50');
-    expect(params.get('cd[currency]')).toBe('AZN');
+    expect(params.get('cd[value]')).toBe('29.41');
+    expect(params.get('cd[currency]')).toBe('USD');
     expect(params.get('cd[content_ids]')).toBe('["concert"]');
     expect(params.get('cd[num_items]')).toBe('2');
     expect(params.get('eid')).toBe('pay-1');

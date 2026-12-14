@@ -24,7 +24,7 @@
 | `AddPaymentInfo` | `/ticket`: платёж создан, перед уходом в банк | сумма, число билетов |
 | `Purchase` | оплата подтверждена банком (`SUCCEEDED`) | сумма, число билетов, `event_id = payment.id` |
 
-`content_type: 'product'`, `content_ids: [slug]`, `currency: 'AZN'`. Бесплатные заказы (промокод 100 %) и
+`content_type: 'product'`, `content_ids: [slug]`, `currency: 'USD'` (манаты по курсу 1.70). Бесплатные заказы (промокод 100 %) и
 ручное подтверждение админом покупкой не считаются. `/manage` и `/admin` не отслеживаются.
 
 В Clarity уходят те же имена шагов (`ViewContent`, `AddToCart`, `InitiateCheckout`), чтобы фильтровать
@@ -109,7 +109,6 @@ Clarity Project ID уже получен. Код можно выкатить и 
 3. После деплоя, вручную: Events Manager → Test Events. Пройти воронку с реальной оплатой и увидеть `Purchase`
    из браузера и с сервера с пометкой о дедупликации. На сервере для этого временно задать `META_TEST_EVENT_CODE`.
    На `/ticket` в Network нет `fbevents.js` и `clarity`.
-4. Отдельно проверить, что Meta принимает `AZN`. Если нет, пересчитываем сумму в USD по фиксированному курсу.
 
 ## Ограничения
 

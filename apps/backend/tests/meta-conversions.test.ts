@@ -91,7 +91,7 @@ describe('Meta purchase events', () => {
       action_source: 'website',
       event_source_url: `https://tickets.example/e/${venue.slug}`,
       user_data: { fbp: FBP, fbc: FBC, client_user_agent: 'Test Browser' },
-      custom_data: { currency: 'AZN', value: 25, content_ids: [venue.slug], num_items: 1 },
+      custom_data: { currency: 'USD', value: 14.71, content_ids: [venue.slug], num_items: 1 },
     });
     expect(Math.abs(event.event_time - Date.now() / 1000)).toBeLessThan(60);
     const json = JSON.stringify(event);
