@@ -73,6 +73,20 @@ const EMAIL_STATUS_COLORS: Record<TicketEmailDeliveryStatus, string> = {
   FAILED: 'text-red-700',
 };
 
+/** Mentions the email only when it was sent or is on its way: an unpaid booking gets none. */
+function leaveMessageKey(email: TicketEmailDeliveryStatus | undefined) {
+  switch (email) {
+    case 'ACCEPTED':
+    case 'DELIVERED':
+      return 'ticket.saveLinkLeaveMessageEmailed';
+    case 'PENDING':
+    case 'PROCESSING':
+      return 'ticket.saveLinkLeaveMessageEmailSoon';
+    default:
+      return 'ticket.saveLinkLeaveMessage';
+  }
+}
+
 export function TicketView() {
   const { t } = useTranslation();
   const [ticket, setTicket] = useState<PublicTicket | null>(null);
@@ -374,7 +388,7 @@ export function TicketView() {
   const leaveDialog = leavePrompt ? (
     <SaveLinkLeaveDialog
       title={t('ticket.saveLinkLeaveTitle')}
-      message={t('ticket.saveLinkLeaveMessage')}
+      message={t(leaveMessageKey(emailDelivery?.status))}
       copyLabel={t('ticket.copyLink')}
       stayLabel={t('ticket.saveLinkStay')}
       leaveLabel={t('ticket.saveLinkLeaveAnyway')}

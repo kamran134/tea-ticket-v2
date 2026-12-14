@@ -147,6 +147,8 @@ const en = {
     linkCopied: 'Link copied — don\'t lose it!',
     saveLinkLeaveTitle: 'Don\'t lose your ticket link',
     saveLinkLeaveMessage: 'Copy the link so you can open this booking later. Without it the order will be hard to find.',
+    saveLinkLeaveMessageEmailed: 'Copy the link so you can open the ticket later. The ticket and its link have also been sent to your email.',
+    saveLinkLeaveMessageEmailSoon: 'Copy the link so you can open the ticket later. The ticket and its link will also arrive by email.',
     saveLinkStay: 'Stay',
     saveLinkLeaveAnyway: 'Leave without copying',
     holdExpired: 'Booking time expired',

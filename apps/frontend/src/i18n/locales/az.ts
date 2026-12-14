@@ -149,6 +149,8 @@ const az = {
     linkCopied: 'Link kopyalandı — itirməyin!',
     saveLinkLeaveTitle: 'Bilet linkini itirməyin',
     saveLinkLeaveMessage: 'Rezervasiyaya sonra qayıtmaq üçün linki kopyalayın. Onsuz sifarişi tapmaq çətin olacaq.',
+    saveLinkLeaveMessageEmailed: 'Bileti sonra açmaq üçün linki kopyalayın. Bilet və onun linki e-poçtunuza da göndərilib.',
+    saveLinkLeaveMessageEmailSoon: 'Bileti sonra açmaq üçün linki kopyalayın. Bilet və onun linki e-poçtunuza da gələcək.',
     saveLinkStay: 'Qal',
     saveLinkLeaveAnyway: 'Kopyalamadan çıx',
     holdExpired: 'Rezervasiya vaxtı bitdi',
