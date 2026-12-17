@@ -32,7 +32,6 @@ jobs:
       - id: resolve
         env:
           PRODUCTION_PATH: ${{ secrets.BMB_DEPLOY_PATH }}
-          STAGING_PATH: ${{ secrets.BMB_STAGING_DEPLOY_PATH }}
         run: |
           case "$GITHUB_REF" in
             refs/heads/bmb-tickets-PROD)
@@ -49,12 +48,6 @@ jobs:
               } >> "$GITHUB_OUTPUT"
               ;;
             refs/heads/bmb-tickets)
-              if [ -z "$STAGING_PATH" ]; then
-                echo "::error::Secret BMB_STAGING_DEPLOY_PATH is not set"; exit 1
-              fi
-              if [ "${STAGING_PATH%/}" = "${PRODUCTION_PATH%/}" ]; then
-                echo "::error::BMB_STAGING_DEPLOY_PATH points at production"; exit 1
-              fi
               # No analytics ids: test orders must not reach the real statistics.
               {
                 echo "environment=staging"
@@ -146,9 +139,21 @@ jobs:
       contents: read
     env:
       # Both environments live on one server, each in its own directory with its own .env.
-      DEPLOY_PATH: ${{ needs.config.outputs.environment == 'production' && secrets.BMB_DEPLOY_PATH || secrets.BMB_STAGING_DEPLOY_PATH }}
+      # Production's directory is the BMB_DEPLOY_PATH secret (the config job fails when it is empty).
+      DEPLOY_PATH: ${{ needs.config.outputs.environment == 'production' && secrets.BMB_DEPLOY_PATH || '/var/www/staging.birmanatband' }}
 
     steps:
+      - name: Check deploy directory
+        env:
+          ENVIRONMENT: ${{ needs.config.outputs.environment }}
+          PRODUCTION_PATH: ${{ secrets.BMB_DEPLOY_PATH }}
+        run: |
+          if [ "$ENVIRONMENT" = production ]; then
+            [ "$DEPLOY_PATH" = "$PRODUCTION_PATH" ] || { echo "::error::production must deploy to BMB_DEPLOY_PATH"; exit 1; }
+          elif [ "${DEPLOY_PATH%/}" = "${PRODUCTION_PATH%/}" ]; then
+            echo "::error::the staging directory is the production directory"; exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - name: Copy compose file to server

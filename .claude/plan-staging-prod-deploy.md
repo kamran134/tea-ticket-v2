@@ -59,7 +59,7 @@ GitHub и публичным ответам сайтов. На сервер по
 - [ ] SSH-пользователь деплоя может писать в папку staging.
 - [ ] В nginx-блок staging: `add_header X-Robots-Tag "noindex, nofollow" always;`. Basic auth не ставить:
       он займёт заголовок `Authorization`, в котором админка передаёт JWT.
-- [ ] GitHub: секрет `BMB_STAGING_DEPLOY_PATH`. Остальные `BMB_*` общие, сервер один. У аккаунта Chronosvvo
+- [x] Путь staging `/var/www/staging.birmanatband` вписан в workflow, секрет не нужен. Остальные `BMB_*` общие, сервер один. У аккаунта Chronosvvo
       нет прав администратора репозитория, может понадобиться kamran134.
 
 ## Шаг 2. Workflow
@@ -68,7 +68,7 @@ GitHub и публичным ответам сайтов. На сервер по
 
 - [x] Триггер: `bmb-tickets` и `bmb-tickets-PROD`.
 - [x] Первый job `config` по имени ветки выдаёт тег, URL и ID аналитики. Любая другая ветка → ошибка.
-- [x] Путь деплоя: прод → `BMB_DEPLOY_PATH`, staging → `BMB_STAGING_DEPLOY_PATH`. Пустой → ошибка до копирования
+- [x] Путь деплоя: прод → `BMB_DEPLOY_PATH`, staging → `/var/www/staging.birmanatband` (в workflow). Пустой путь прода → ошибка до копирования
       файлов, без подстановки прод-пути.
 - [x] `concurrency` отдельно на каждую ветку, чтобы push в staging не отменил ожидающий деплой прода.
 - [x] SSH-скрипт: `set -euo pipefail`; остановка, если `PUBLIC_FRONTEND_URL` в `.env` не совпал с URL окружения;
