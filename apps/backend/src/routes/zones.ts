@@ -8,9 +8,18 @@ import { z } from 'zod';
 import { AppError, ErrorCodes, fail, failApp, failZod } from '../errors';
 import { tableFootprint } from '../services/tableFootprint';
 import { syncTableSeats, toSeatDto } from '../services/tableSeats';
-import { loadZonesWithAvailability } from '../services/zone-availability';
+import { loadSellableZones } from '../services/general-admission';
 
 export const zonesRouter = Router();
+
+/** The general-admission zone belongs to the event form (venues PATCH), not to the zone editor. */
+function admissionZoneLocked(): AppError {
+  return new AppError(
+    ErrorCodes.VALIDATION_ERROR,
+    'Цена и количество входных билетов меняются в форме мероприятия',
+    409,
+  );
+}
 
 // GET /api/zones?venueId=xxx
 zonesRouter.get('/', async (req, res) => {
@@ -22,7 +31,7 @@ zonesRouter.get('/', async (req, res) => {
   try {
     await expireStaleBookings(prisma);
 
-    const zonesWithAvailability = await loadZonesWithAvailability(prisma, venueId);
+    const zonesWithAvailability = await loadSellableZones(prisma, venueId);
 
     return res.json({ success: true, data: zonesWithAvailability });
   } catch {
@@ -84,12 +93,13 @@ zonesRouter.put('/:id', requireAuth, requirePermission('events.edit'), async (re
   try {
     const existingZone = await prisma.zone.findUnique({
       where: { id: req.params.id },
-      select: { venueId: true },
+      select: { venueId: true, admissionOf: { select: { id: true } } },
     });
     if (!existingZone) {
       throw new AppError(ErrorCodes.ZONE_NOT_FOUND, 'Zone not found', 404);
     }
     await loadOwnedVenue(existingZone.venueId, actorOf(req));
+    if (existingZone.admissionOf) throw admissionZoneLocked();
 
     const result = await prisma.$transaction(async tx => {
       const existing = await tx.zone.findUnique({ where: { id: req.params.id } });
@@ -161,12 +171,13 @@ zonesRouter.delete('/:id', requireAuth, requirePermission('events.edit'), async 
   try {
     const existing = await prisma.zone.findUnique({
       where: { id: req.params.id },
-      select: { venueId: true },
+      select: { venueId: true, admissionOf: { select: { id: true } } },
     });
     if (!existing) {
       throw new AppError(ErrorCodes.ZONE_NOT_FOUND, 'Zone not found', 404);
     }
     await loadOwnedVenue(existing.venueId, actorOf(req));
+    if (existing.admissionOf) throw admissionZoneLocked();
     await prisma.zone.delete({ where: { id: req.params.id } });
     return res.json({ success: true, data: { deleted: true } });
   } catch (err) {

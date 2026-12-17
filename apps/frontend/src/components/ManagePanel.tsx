@@ -8,6 +8,13 @@ import { createShortId, generateSoonSlug, generateVenueSlug, slugify } from '../
 import { useAdminAuth } from '../lib/adminAuth';
 import { StatsTab } from './StatsTab';
 import { GridMapEditor } from './GridMapEditor';
+import {
+  GeneralAdmissionFields,
+  emptyGeneralAdmission,
+  generalAdmissionFromZone,
+  generalAdmissionPayload,
+  type GeneralAdmissionForm,
+} from './GeneralAdmissionFields';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ThemeToggle } from './ThemeToggle';
 import {
@@ -359,6 +366,7 @@ export function ManagePanel() {
   const [newVenueTime, setNewVenueTime] = useState('');
   const [newVenueSoon, setNewVenueSoon] = useState(false);
   const [newVenueSalesDisabled, setNewVenueSalesDisabled] = useState(false);
+  const [newVenueAdmission, setNewVenueAdmission] = useState<GeneralAdmissionForm>(() => emptyGeneralAdmission());
   const [newVenueShortId, setNewVenueShortId] = useState('');
   const [newVenueDescriptions, setNewVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [newVenueAgeRating, setNewVenueAgeRating] = useState('');
@@ -377,6 +385,8 @@ export function ManagePanel() {
   const [editVenueDescriptions, setEditVenueDescriptions] = useState<VenueDescriptions>(() => emptyVenueDescriptions());
   const [editVenueAgeRating, setEditVenueAgeRating] = useState('');
   const [editVenueSalesDisabled, setEditVenueSalesDisabled] = useState(false);
+  const [editVenueAdmission, setEditVenueAdmission] = useState<GeneralAdmissionForm>(() => emptyGeneralAdmission());
+  const [editVenueAdmissionSold, setEditVenueAdmissionSold] = useState(0);
   const [editVenueSoon, setEditVenueSoon] = useState(false);
   const [editVenuePlace, setEditVenuePlace] = useState<VenuePlace>(() => emptyVenuePlace());
   const [savingVenueEdit, setSavingVenueEdit] = useState(false);
@@ -460,11 +470,17 @@ export function ManagePanel() {
       toast.error(EVENT_SLOT_RANGE_ERROR);
       return;
     }
+    const admission = generalAdmissionPayload(newVenueAdmission);
+    if (!admission.ok) {
+      toast.error(admission.error);
+      return;
+    }
     try {
       const venue = await api.createVenue({
         name: newVenueName.trim(),
         soon: newVenueSoon,
         salesDisabled: newVenueSalesDisabled,
+        ...admission.value,
         ...(newVenueSoon ? {} : { date: toIsoFromDateAndTime(newVenueDate, newVenueTime) }),
         slug: newVenueSlug || undefined,
         ...venueDescriptionsPayload(newVenueDescriptions),
@@ -477,6 +493,7 @@ export function ManagePanel() {
       setNewVenueTime('');
       setNewVenueSoon(false);
       setNewVenueSalesDisabled(false);
+      setNewVenueAdmission(emptyGeneralAdmission());
       setNewVenueShortId('');
       setNewVenueDescriptions(emptyVenueDescriptions());
       setNewVenueAgeRating('');
@@ -504,6 +521,18 @@ export function ManagePanel() {
     setEditVenueSalesDisabled(v.salesDisabled);
     setEditVenueSoon(v.soon);
     setEditVenuePlace(venuePlaceFromVenue(v));
+    setEditVenueAdmission(generalAdmissionFromZone(v.generalAdmission, undefined));
+    setEditVenueAdmissionSold(0);
+    if (v.generalAdmission) {
+      // Price and count live on the admission zone, the only zone GET /zones returns now.
+      api.getZones(v.id)
+        .then(zones => {
+          const zone = zones.find(z => z.id === v.admissionZoneId);
+          setEditVenueAdmission(generalAdmissionFromZone(true, zone));
+          setEditVenueAdmissionSold(zone ? zone.capacity - (zone.available ?? zone.capacity) : 0);
+        })
+        .catch(err => toast.error(errMsg(err)));
+    }
   };
 
   const saveVenueEdit = async (id: string) => {
@@ -522,6 +551,11 @@ export function ManagePanel() {
       toast.error(EVENT_SLOT_RANGE_ERROR);
       return;
     }
+    const admission = generalAdmissionPayload(editVenueAdmission);
+    if (!admission.ok) {
+      toast.error(admission.error);
+      return;
+    }
     setSavingVenueEdit(true);
     try {
       const updated = await api.updateVenue(id, {
@@ -531,6 +565,7 @@ export function ManagePanel() {
         ...venueDescriptionsPayload(editVenueDescriptions),
         ageRating: editVenueAgeRating || null,
         salesDisabled: editVenueSalesDisabled,
+        ...admission.value,
         ...venuePlacePayload(editVenuePlace),
       });
       setVenues(v => v.map(venue => (venue.id === updated.id ? updated : venue)));
@@ -874,6 +909,11 @@ export function ManagePanel() {
                   </span>
                 </span>
               </label>
+              <GeneralAdmissionFields
+                value={newVenueAdmission}
+                onChange={setNewVenueAdmission}
+                currency="₼"
+              />
               <VenueDateTimeFields
                 date={newVenueDate}
                 time={newVenueTime}
@@ -977,6 +1017,13 @@ export function ManagePanel() {
                               />
                               Без продажи билетов: только описание и контакты заведения
                             </label>
+                            <GeneralAdmissionFields
+                              value={editVenueAdmission}
+                              onChange={setEditVenueAdmission}
+                              currency={v.currency}
+                              sold={editVenueAdmissionSold}
+                              compact
+                            />
                             <VenueDateTimeFields
                               date={editVenueDate}
                               time={editVenueTime}
@@ -1038,6 +1085,14 @@ export function ManagePanel() {
                                   title="Страница без продажи: только описание и контакты"
                                 >
                                   Без продажи
+                                </span>
+                              )}
+                              {v.generalAdmission && (
+                                <span
+                                  className="text-xs px-2 py-0.5 rounded-full font-medium bg-sky-100 text-sky-700"
+                                  title="Покупатель выбирает только количество билетов, схемы зала нет"
+                                >
+                                  Без мест
                                 </span>
                               )}
                             </div>
@@ -1449,7 +1504,14 @@ export function ManagePanel() {
               ))}
             </select>
 
-            {selectedVenueId && selectedVenue && (
+            {selectedVenue?.generalAdmission && (
+              <p className="text-sm text-gray-500 text-center py-8 bg-white rounded-2xl shadow-sm px-4">
+                У этого мероприятия продажа без выбора мест — схема зала не используется.
+                Цена и количество билетов задаются в карточке мероприятия («Редактировать»).
+              </p>
+            )}
+
+            {selectedVenueId && selectedVenue && !selectedVenue.generalAdmission && (
               <GridMapEditor
                 key={selectedVenueId}
                 venue={selectedVenue}

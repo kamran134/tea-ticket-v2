@@ -16,6 +16,7 @@ import { syncSeatsForZoneTables, toSeatDto } from '../services/tableSeats';
 import { resolveZoneTableNumbers } from '../services/tableNumbers';
 import { normalizeDescription } from '../lib/sanitizeDescription';
 import { upcomingVenueWhere } from '../services/afisha';
+import { admissionInputSchema, applyGeneralAdmission } from '../services/general-admission';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -118,6 +119,8 @@ const createVenueSchema = z.object({
   date: z.string().datetime().optional(),
   soon: z.boolean().optional(),
   salesDisabled: z.boolean().optional(),
+  generalAdmission: z.boolean().optional(),
+  admission: admissionInputSchema.optional(),
   slug: z.string().min(1).max(100).optional(),
   description: descriptionSchema,
   descriptionAz: descriptionSchema,
@@ -145,22 +148,29 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
     return res.status(400).json({ success: false, error: 'Could not derive a slug from the name' });
   }
   try {
-    const venue = await prisma.venue.create({
-      data: {
-        name: parsed.data.name,
-        date,
-        soon: parsed.data.soon === true,
-        salesDisabled: parsed.data.salesDisabled === true,
-        currency: CURRENCY,
-        slug,
-        description: normalizeDescription(parsed.data.description) ?? null,
-        descriptionAz: normalizeDescription(parsed.data.descriptionAz) ?? null,
-        descriptionEn: normalizeDescription(parsed.data.descriptionEn) ?? null,
-        ageRating: normalizeAgeRating(parsed.data.ageRating) ?? null,
-        venueName: parsed.data.venueName ?? null,
-        venueAddress: parsed.data.venueAddress ?? null,
-        createdById: actorOf(req).id,
-      },
+    const venue = await prisma.$transaction(async tx => {
+      const created = await tx.venue.create({
+        data: {
+          name: parsed.data.name,
+          date,
+          soon: parsed.data.soon === true,
+          salesDisabled: parsed.data.salesDisabled === true,
+          currency: CURRENCY,
+          slug,
+          description: normalizeDescription(parsed.data.description) ?? null,
+          descriptionAz: normalizeDescription(parsed.data.descriptionAz) ?? null,
+          descriptionEn: normalizeDescription(parsed.data.descriptionEn) ?? null,
+          ageRating: normalizeAgeRating(parsed.data.ageRating) ?? null,
+          venueName: parsed.data.venueName ?? null,
+          venueAddress: parsed.data.venueAddress ?? null,
+          createdById: actorOf(req).id,
+        },
+      });
+      await applyGeneralAdmission(tx, created.id, {
+        generalAdmission: parsed.data.generalAdmission,
+        admission: parsed.data.admission,
+      });
+      return tx.venue.findUniqueOrThrow({ where: { id: created.id } });
     });
     await recordAudit({
       action: AuditActions.VENUE_CREATE,
@@ -175,6 +185,7 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       return res.status(409).json({ success: false, error: `Slug "${slug}" is already taken` });
     }
+    if (err instanceof AppError) return failApp(res, err);
     return res.status(500).json({ success: false, error: 'Failed to create venue' });
   }
 });
@@ -185,6 +196,8 @@ const patchVenueSchema = z.object({
   date: z.string().datetime().nullable().optional(),
   soon: z.boolean().optional(),
   salesDisabled: z.boolean().optional(),
+  generalAdmission: z.boolean().optional(),
+  admission: admissionInputSchema.optional(),
   active: z.boolean().optional(),
   floorPlanImage: z.string().nullable().optional(),
   posterImage: z.string().nullable().optional(),
@@ -196,7 +209,7 @@ const patchVenueSchema = z.object({
   venueName: placeFieldSchema,
   venueAddress: placeFieldSchema,
 }).refine(d => Object.values(d).some(v => v !== undefined), {
-  message: 'Provide name, date, soon, salesDisabled, active, floorPlanImage, posterImage, slug, description, descriptionAz, descriptionEn, ageRating, venueName, or venueAddress',
+  message: 'Provide name, date, soon, salesDisabled, generalAdmission, admission, active, floorPlanImage, posterImage, slug, description, descriptionAz, descriptionEn, ageRating, venueName, or venueAddress',
 });
 
 venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async (req, res) => {
@@ -204,7 +217,7 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
   if (!parsed.success) {
     return res.status(400).json({ success: false, error: parsed.error.issues[0].message });
   }
-  const { slug, date, description, descriptionAz, descriptionEn, ageRating, ...rest } = parsed.data;
+  const { slug, date, description, descriptionAz, descriptionEn, ageRating, generalAdmission, admission, ...rest } = parsed.data;
   const normalizedSlug = slug !== undefined ? slugify(slug) : undefined;
   if (slug !== undefined && !normalizedSlug) {
     return res.status(400).json({ success: false, error: 'Invalid slug' });
@@ -232,17 +245,20 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
       schedule = { soon: nextSoon, date: nextSoon ? null : nextDate };
     }
 
-    const venue = await prisma.venue.update({
-      where: { id: req.params.id },
-      data: {
-        ...rest,
-        ...schedule,
-        ...(normalizedSlug !== undefined && { slug: normalizedSlug }),
-        ...(normalizedDescription !== undefined && { description: normalizedDescription }),
-        ...(normalizedDescriptionAz !== undefined && { descriptionAz: normalizedDescriptionAz }),
-        ...(normalizedDescriptionEn !== undefined && { descriptionEn: normalizedDescriptionEn }),
-        ...(normalizedAgeRating !== undefined && { ageRating: normalizedAgeRating }),
-      },
+    const venue = await prisma.$transaction(async tx => {
+      await applyGeneralAdmission(tx, req.params.id, { generalAdmission, admission });
+      return tx.venue.update({
+        where: { id: req.params.id },
+        data: {
+          ...rest,
+          ...schedule,
+          ...(normalizedSlug !== undefined && { slug: normalizedSlug }),
+          ...(normalizedDescription !== undefined && { description: normalizedDescription }),
+          ...(normalizedDescriptionAz !== undefined && { descriptionAz: normalizedDescriptionAz }),
+          ...(normalizedDescriptionEn !== undefined && { descriptionEn: normalizedDescriptionEn }),
+          ...(normalizedAgeRating !== undefined && { ageRating: normalizedAgeRating }),
+        },
+      });
     });
     return res.json({ success: true, data: venue });
   } catch (err) {
@@ -328,7 +344,8 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
 
   const [existingVenue, zones] = await Promise.all([
     prisma.venue.findUnique({ where: { id: venueId }, select: { gridLayout: true, createdById: true } }),
-    prisma.zone.findMany({ where: { venueId } }),
+    // The general-admission zone is never drawn on the grid.
+    prisma.zone.findMany({ where: { venueId, admissionOf: null } }),
   ]);
   if (!existingVenue) {
     return res.status(404).json({ success: false, error: 'Venue not found' });

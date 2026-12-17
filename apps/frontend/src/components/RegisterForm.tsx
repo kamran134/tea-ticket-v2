@@ -30,6 +30,7 @@ import { FormattedDescription } from './FormattedDescription';
 import { localizedVenueDescription } from '../lib/venueDescription';
 import { EventPoster } from './EventPoster';
 import { SupportContact } from './SupportContact';
+import { AdmissionCounter } from './AdmissionCounter';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -47,6 +48,7 @@ export function RegisterForm({ slug }: Props) {
   const [venue, setVenue] = useState<Venue | null>(null);
   const [venueNotFound, setVenueNotFound] = useState(false);
   const [zones, setZones] = useState<Zone[]>([]);
+  const [zonesLoaded, setZonesLoaded] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState<string | undefined>();
   const [email, setEmail] = useState('');
@@ -98,14 +100,21 @@ export function RegisterForm({ slug }: Props) {
 
   useEffect(() => {
     if (!venue) return;
-    api.getZones(venue.id).then(setZones);
+    api.getZones(venue.id).then(list => {
+      setZones(list);
+      setZonesLoaded(true);
+    });
   }, [venue]);
 
   const currency = venue?.currency ?? '₼';
   const zoneById = new Map(zones.map(z => [z.id, z]));
+  // General admission: no seat map, only a ticket counter for the admission zone.
+  // GET /zones already returns just that zone in this mode.
+  const generalAdmission = venue?.generalAdmission === true;
+  const admissionZone = generalAdmission && venue ? zoneById.get(venue.admissionZoneId ?? '') : undefined;
 
   const gridZoneIds = new Set<string>();
-  if (venue?.gridLayout) {
+  if (venue?.gridLayout && !generalAdmission) {
     for (const row of venue.gridLayout.cells) {
       for (const cell of row) if (cell !== 'empty' && cell !== 'blocked' && cell !== 'stage') gridZoneIds.add(cell);
     }
@@ -116,8 +125,9 @@ export function RegisterForm({ slug }: Props) {
   // zone. GENERAL zones are excluded from this check: their capacity is a
   // standalone field set by the admin and is valid without any drawing.
   const isPhantomZone = (z: Zone) => (z.type === 'SEATED' || z.type === 'TABLE') && (z.totalCapacity ?? 0) === 0;
-  const tableZones = zones.filter(z => z.type === 'TABLE' && !gridZoneIds.has(z.id) && !isPhantomZone(z));
-  const cardZones = zones.filter(z => z.type !== 'TABLE' && !gridZoneIds.has(z.id) && !isPhantomZone(z));
+  const listedZones = generalAdmission ? [] : zones;
+  const tableZones = listedZones.filter(z => z.type === 'TABLE' && !gridZoneIds.has(z.id) && !isPhantomZone(z));
+  const cardZones = listedZones.filter(z => z.type !== 'TABLE' && !gridZoneIds.has(z.id) && !isPhantomZone(z));
 
   const legacyTableZoneKey = tableZones.map(z => z.id).join(',');
   useEffect(() => {
@@ -139,8 +149,10 @@ export function RegisterForm({ slug }: Props) {
   const cartCount = countCart(cart);
   const cartTotal = sumCart(cart);
 
+  // The general-admission counter starts at one ticket, so that is not yet an AddToCart:
+  // it is reported on the first change of the counter or at checkout.
   useEffect(() => {
-    if (venue && cartCount > 0) trackAddToCart(venue.slug);
+    if (venue && cartCount > 0 && !venue.generalAdmission) trackAddToCart(venue.slug);
   }, [venue, cartCount]);
 
   const checkoutItems = useMemo(() => toCheckoutItems(cart), [cart]);
@@ -232,6 +244,23 @@ export function RegisterForm({ slug }: Props) {
 
   const removeLine = (key: string) => setCart(prev => prev.filter(l => l.key !== key));
 
+  const admissionQuantity = admissionZone ? (cartQuantityByZone[admissionZone.id] ?? 0) : 0;
+  const admissionAvailable = admissionZone?.available ?? 0;
+
+  // Start the counter at one ticket once the zone is known and not sold out.
+  useEffect(() => {
+    if (admissionZone && admissionAvailable > 0) {
+      setCart(prev => (prev.length === 0
+        ? [{ key: `general:${admissionZone.id}`, zoneId: admissionZone.id, zoneName: admissionZone.name, price: admissionZone.price, quantity: 1 }]
+        : prev));
+    }
+  }, [admissionZone, admissionAvailable]);
+
+  const changeAdmissionQuantity = (zone: Zone, quantity: number) => {
+    if (venue) trackAddToCart(venue.slug);
+    setGeneralQuantity(zone, quantity);
+  };
+
   const openSeatZone = (zone: Zone) => {
     setLegacySeatZoneId(zone.id);
     if (legacySeatsCache[zone.id]) return;
@@ -270,6 +299,7 @@ export function RegisterForm({ slug }: Props) {
     }
     setError('');
     setLoading(true);
+    if (venue.generalAdmission) trackAddToCart(venue.slug);
     try {
       const items = toCheckoutItems(cart);
       if (items.some(i => i.seatIds?.length)) {
@@ -414,6 +444,19 @@ export function RegisterForm({ slug }: Props) {
           <SupportContact className="mb-4" />
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {generalAdmission && (admissionZone ? (
+              <AdmissionCounter
+                zone={admissionZone}
+                currency={currency}
+                quantity={admissionQuantity}
+                onChange={qty => changeAdmissionQuantity(admissionZone, qty)}
+              />
+            ) : (
+              <div className="text-center text-gray-400 py-4 text-sm">
+                {zonesLoaded ? t('register.soldOut') : t('common.loading')}
+              </div>
+            ))}
+
             {hasGridZones && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">{t('register.seats')}</label>
@@ -548,7 +591,7 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            {cart.length > 0 && (
+            {cart.length > 0 && !generalAdmission && (
               <div data-testid="cart" className="bg-gray-50 rounded-xl p-3 space-y-2 border border-gray-200">
                 <div className="text-sm font-medium text-gray-700">{t('register.cart')}</div>
                 <div className="space-y-1.5">
