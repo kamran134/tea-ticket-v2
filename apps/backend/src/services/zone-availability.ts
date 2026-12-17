@@ -1,4 +1,4 @@
-import type { PrismaClient, TicketStatus, Zone } from '@prisma/client';
+import type { Prisma, PrismaClient, TicketStatus, Zone } from '@prisma/client';
 
 /** Ticket statuses that hold a place. */
 export const ACTIVE_TICKET_STATUSES: TicketStatus[] = ['BOOKED', 'PENDING', 'CONFIRMED'];
@@ -17,9 +17,10 @@ export type ZoneWithAvailability = Zone & {
 export async function loadZonesWithAvailability(
   prisma: PrismaClient,
   venueId: string,
+  where: Prisma.ZoneWhereInput = {},
 ): Promise<ZoneWithAvailability[]> {
   const zones = await prisma.zone.findMany({
-    where: { venueId },
+    where: { ...where, venueId },
     orderBy: { sortOrder: 'asc' },
   });
   if (zones.length === 0) return [];

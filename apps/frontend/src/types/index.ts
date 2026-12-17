@@ -47,6 +47,9 @@ export interface Venue {
   soon: boolean;
   /** Listing only: the venue sells tickets itself, the page shows no seat map, cart or prices. */
   salesDisabled: boolean;
+  /** No seat map: the buyer picks a ticket count; sold from the admission zone. */
+  generalAdmission: boolean;
+  admissionZoneId: string | null;
   active: boolean;
   currency: Currency;
   floorPlanImage: string | null;
@@ -365,4 +368,10 @@ export type CheckinSession =
 export interface CheckinStats {
   purchased: number;
   checkedIn: number;
+}
+
+/** Price and total count of a general-admission event, set in the event form. */
+export interface AdmissionSettings {
+  price: number;
+  capacity: number;
 }

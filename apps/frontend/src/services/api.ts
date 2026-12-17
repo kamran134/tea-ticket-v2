@@ -1,4 +1,5 @@
 import type {
+  AdmissionSettings,
   Ticket,
   PublicTicket,
   Venue,
@@ -255,6 +256,8 @@ export const api = {
     date?: string | null;
     soon?: boolean;
     salesDisabled?: boolean;
+    generalAdmission?: boolean;
+    admission?: AdmissionSettings;
     description?: string | null;
     descriptionAz?: string | null;
     descriptionEn?: string | null;
@@ -526,6 +529,8 @@ export const api = {
     date?: string;
     soon?: boolean;
     salesDisabled?: boolean;
+    generalAdmission?: boolean;
+    admission?: AdmissionSettings;
     slug?: string;
     description?: string | null;
     descriptionAz?: string | null;
@@ -543,6 +548,8 @@ export const api = {
         ...(data.date !== undefined && { date: data.date }),
         soon: data.soon === true,
         salesDisabled: data.salesDisabled === true,
+        generalAdmission: data.generalAdmission === true,
+        ...(data.admission && { admission: data.admission }),
         ...(data.slug && { slug: data.slug }),
         description: data.description ?? null,
         descriptionAz: data.descriptionAz ?? null,

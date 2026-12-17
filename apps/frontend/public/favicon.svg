@@ -1,7 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#111111"/>
-  <g transform="rotate(-38 32 32)" stroke="#d4af37" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M9.5 22.5 H54.5 V28.9 A4.2 4.2 0 0 0 54.5 37.1 V43.5 H9.5 V37.1 A4.2 4.2 0 0 0 9.5 28.9 Z"/>
-    <path d="M24 26.5 V39.5" stroke-dasharray="2.4 2.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="302 300 1280 1280" width="64" height="64">
+  <rect x="302" y="300" width="1280" height="1280" fill="#050708"/>
+  <g fill="#ffffff">
+    <path id="b" d="M450 570 A116 116 0 0 1 682 570 V645 Q682 690 652 720 Q682 752 682 800 V1310 A116 116 0 0 1 450 1310 Z"/>
+    <path d="M750 1420 V570 A116 116 0 0 1 942 482 A116 116 0 0 1 1134 570 V1420 H1057 V570 A38 38 0 0 0 981 570 V1420 H903 V570 A37.5 37.5 0 0 0 828 570 V1420 Z"/>
+    <use href="#b" x="751"/>
+  </g>
+  <g fill="#050708">
+    <rect id="hole-top" x="528" y="533" width="76" height="148" rx="38"/>
+    <rect id="hole-bottom" x="534" y="765" width="65" height="578" rx="32.5"/>
+    <use href="#hole-top" x="751"/>
+    <use href="#hole-bottom" x="751"/>
   </g>
 </svg>

@@ -11,6 +11,7 @@ import { assertScopeCoversVenue, checkinScopeOf, requireCheckinAccess } from '..
 import { registerRateLimit } from '../middleware/register-rate-limit';
 import { AuditActions, recordAudit } from '../services/audit';
 import { resolveUploadPath } from '../services/storage';
+import { isSellableZone } from '../services/general-admission';
 import { prisma } from '../db';
 import { getBookingHoldMs, PaymentError, PaymentService } from '../services/payments/payment-service';
 import { expireStaleBookings } from '../services/booking-expiry';
@@ -361,7 +362,8 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
       const zoneIds = [...new Set(items.map(i => i.zoneId))];
       const zones = await tx.zone.findMany({ where: { id: { in: zoneIds }, venueId } });
       const zoneById = new Map(zones.map(z => [z.id, z]));
-      if (zoneById.size !== zoneIds.length) {
+      // A zone of the other mode (seat map vs general admission) is not on sale.
+      if (zoneById.size !== zoneIds.length || zones.some(z => !isSellableZone(venue, z.id))) {
         throw new AppError(ErrorCodes.ZONE_NOT_FOUND, 'One or more zones not found', 404);
       }
 

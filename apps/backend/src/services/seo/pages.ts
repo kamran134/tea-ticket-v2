@@ -1,4 +1,5 @@
 import type { PrismaClient, Venue } from '@prisma/client';
+import { isSellableZone, sellableZoneWhere } from '../general-admission';
 import { loadZonesWithAvailability } from '../zone-availability';
 import { STATIC_PAGE_PATHS } from './site';
 
@@ -76,10 +77,13 @@ const VENUE_SELECT = {
 } as const;
 
 async function loadEventPage(prisma: PrismaClient, path: string, slug: string, now: Date): Promise<SeoPage> {
-  const venue = await prisma.venue.findFirst({ where: { slug, active: true }, select: VENUE_SELECT });
+  const venue = await prisma.venue.findFirst({
+    where: { slug, active: true },
+    select: { ...VENUE_SELECT, generalAdmission: true, admissionZoneId: true },
+  });
   if (!venue) return { kind: 'not-found', path };
 
-  const { id: _id, ...fields } = venue;
+  const { id: _id, generalAdmission, admissionZoneId, ...fields } = venue;
   const posterImage = venue.posterImage ?? (venue.soon ? SOON_POSTER_PATH : null);
   // Same cut-off as ticket registration (routes/tickets.ts): sales stop at the start time.
   if (venue.date !== null && venue.date < now) return { kind: 'past-event', path, event: { ...fields, posterImage, prices: [] } };
@@ -88,7 +92,7 @@ async function loadEventPage(prisma: PrismaClient, path: string, slug: string, n
   // event are not public yet.
   if (venue.salesDisabled || venue.soon) return { kind: 'event', path, event: { ...fields, posterImage, prices: [] } };
 
-  const zones = await loadZonesWithAvailability(prisma, venue.id);
+  const zones = await loadZonesWithAvailability(prisma, venue.id, sellableZoneWhere({ generalAdmission, admissionZoneId }));
   return {
     kind: 'event',
     path,
@@ -104,15 +108,24 @@ async function loadHomePage(prisma: PrismaClient, now: Date): Promise<SeoPage> {
   const venues = await prisma.venue.findMany({
     where: { active: true, date: { gte: now } },
     orderBy: { date: 'asc' },
-    select: { ...VENUE_SELECT, zones: { select: { name: true, price: true }, orderBy: { sortOrder: 'asc' } } },
+    select: {
+      ...VENUE_SELECT,
+      generalAdmission: true,
+      admissionZoneId: true,
+      zones: { select: { id: true, name: true, price: true }, orderBy: { sortOrder: 'asc' } },
+    },
   });
   return {
     kind: 'home',
     path: '/',
-    events: venues.map(({ id: _id, zones, ...fields }) => ({
+    events: venues.map(({ id: _id, zones, generalAdmission, admissionZoneId, ...fields }) => ({
       ...fields,
       posterImage: fields.posterImage ?? (fields.soon ? SOON_POSTER_PATH : null),
-      prices: fields.salesDisabled ? [] : zones.map(z => ({ zoneName: z.name, price: z.price, soldOut: null })),
+      prices: fields.salesDisabled
+        ? []
+        : zones
+            .filter(z => isSellableZone({ generalAdmission, admissionZoneId }, z.id))
+            .map(z => ({ zoneName: z.name, price: z.price, soldOut: null })),
     })),
   };
 }

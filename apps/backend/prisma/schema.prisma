@@ -67,21 +67,21 @@ enum PromoDiscountType {
 // two to drift apart.
 
 model AdminUser {
-  id           String          @id @default(cuid())
-  email        String          @unique
-  name         String
-  passwordHash String
-  roleId       String
-  active       Boolean         @default(true)
+  id            String          @id @default(cuid())
+  email         String          @unique
+  name          String
+  passwordHash  String
+  roleId        String
+  active        Boolean         @default(true)
   // Bumped on logout, password change and deactivation — invalidates every
   // token issued so far without needing a session table.
-  tokenVersion Int             @default(0)
-  lastLoginAt  DateTime?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
-  role         AdminRole       @relation(fields: [roleId], references: [id])
-  auditLogs    AdminAuditLog[]
-  venues       Venue[]
+  tokenVersion  Int             @default(0)
+  lastLoginAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  role          AdminRole       @relation(fields: [roleId], references: [id])
+  auditLogs     AdminAuditLog[]
+  venues        Venue[]
   checkinPasses CheckinPass[]
 
   @@index([roleId])
@@ -120,35 +120,41 @@ model AdminAuditLog {
 }
 
 model Venue {
-  id             String     @id @default(cuid())
-  name           String
-  slug           String     @unique
-  date           DateTime?
-  active         Boolean    @default(true)
+  id               String        @id @default(cuid())
+  name             String
+  slug             String        @unique
+  date             DateTime?
+  active           Boolean       @default(true)
   // Announced without a date or place yet. The public list shows it as "soon".
-  soon           Boolean    @default(false)
+  soon             Boolean       @default(false)
   // Listing only: the venue sells tickets itself, so the page shows the description
   // (with its contacts) and no seat map, cart or prices. Registration is refused.
-  salesDisabled  Boolean    @default(false)
-  currency       String     @default("₼")
-  floorPlanImage String?
-  posterImage    String?
+  salesDisabled    Boolean       @default(false)
+  // General admission: no seat map, the buyer only picks how many tickets. They are sold
+  // from admissionZone (a GENERAL zone, priced and sized from the event form); the other
+  // zones of the venue are hidden while this is on, and that zone is hidden while it is off.
+  generalAdmission Boolean       @default(false)
+  admissionZoneId  String?       @unique
+  admissionZone    Zone?         @relation("VenueAdmissionZone", fields: [admissionZoneId], references: [id], onDelete: SetNull)
+  currency         String        @default("₼")
+  floorPlanImage   String?
+  posterImage      String?
   // Russian text. Az/En are optional translations; the public page falls back to Russian.
-  description    String?
-  descriptionAz  String?
-  descriptionEn  String?
-  ageRating      String?
+  description      String?
+  descriptionAz    String?
+  descriptionEn    String?
+  ageRating        String?
   // Where the concert happens: hall/club name and street address (city is always Baku).
-  venueName      String?
-  venueAddress   String?
-  gridLayout     Json?
-  createdAt      DateTime   @default(now())
-  createdById    String?
-  createdBy      AdminUser? @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  zones          Zone[]
-  tickets        Ticket[]
-  promoCodes     PromoCode[]
-  checkinPasses  CheckinPass[]
+  venueName        String?
+  venueAddress     String?
+  gridLayout       Json?
+  createdAt        DateTime      @default(now())
+  createdById      String?
+  createdBy        AdminUser?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  zones            Zone[]        @relation("VenueZones")
+  tickets          Ticket[]
+  promoCodes       PromoCode[]
+  checkinPasses    CheckinPass[]
 
   @@index([createdById])
 }
@@ -193,7 +199,8 @@ model Zone {
   color       String?
   tableChairs Int?
   tableShape  TableShape?
-  venue       Venue       @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  venue       Venue       @relation("VenueZones", fields: [venueId], references: [id], onDelete: Cascade)
+  admissionOf Venue?      @relation("VenueAdmissionZone")
   tickets     Ticket[]
   seats       Seat[]
   tables      ZoneTable[]
@@ -303,23 +310,23 @@ model PromoCode {
 }
 
 model Payment {
-  id                String              @id @default(cuid())
+  id                String                @id @default(cuid())
   checkoutId        String
   provider          String
-  providerPaymentId String?             @unique
-  idempotencyKey    String              @unique
-  amount            Decimal             @db.Decimal(18, 4)
+  providerPaymentId String?               @unique
+  idempotencyKey    String                @unique
+  amount            Decimal               @db.Decimal(18, 4)
   // Sum of successful Refund calls against this payment. A group order can
   // be refunded ticket by ticket until this reaches amount.
-  refundedAmount    Decimal             @default(0) @db.Decimal(18, 4)
-  status            PaymentStatus       @default(CREATED)
+  refundedAmount    Decimal               @default(0) @db.Decimal(18, 4)
+  status            PaymentStatus         @default(CREATED)
   redirectUrl       String?
-  returnToken       String              @unique @default(cuid())
+  returnToken       String                @unique @default(cuid())
   expiresAt         DateTime?
   paidAt            DateTime?
   failureCode       String?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
   webhookEvents     PaymentWebhookEvent[]
   refunds           PaymentRefund[]
   metaConversion    MetaConversion?
@@ -331,9 +338,9 @@ model Payment {
 }
 
 model PaymentRefund {
-  id            String   @id @default(cuid())
+  id            String              @id @default(cuid())
   paymentId     String
-  amount        Decimal  @db.Decimal(18, 4)
+  amount        Decimal             @db.Decimal(18, 4)
   ticketIds     String[]
   approvalCode  String?
   pmoResultCode String?
