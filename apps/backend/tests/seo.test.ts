@@ -77,7 +77,7 @@ describe('normalizePagePath', () => {
 
 describe('structured data', () => {
   it('builds a MusicEvent with an aggregate offer and the band as performer', () => {
-    const ld = buildMusicEventJsonLd(makeEvent(), ORIGIN, 'ru');
+    const ld = buildMusicEventJsonLd(makeEvent(), ORIGIN, 'ru', true);
     expect(ld).toMatchObject({
       '@type': 'MusicEvent',
       name: 'Легенды русского рока',
@@ -125,7 +125,7 @@ describe('rendered fragments', () => {
   const eventPage: SeoPage = { kind: 'event', path: '/e/legendy', event: makeEvent() };
 
   it('renders an indexable event head with canonical, OG and JSON-LD', () => {
-    const head = renderSeoHead(eventPage, ORIGIN, 'ru');
+    const head = renderSeoHead(eventPage, ORIGIN, 'ru', true);
     expect(head).toContain('<title>Легенды русского рока, 8 января — билеты | BIR MANAT BAND</title>');
     expect(head).toContain(`<link rel="canonical" href="${ORIGIN}/e/legendy">`);
     expect(head).toContain(`<meta property="og:image" content="${ORIGIN}/uploads/posters/x/poster.jpg">`);
@@ -149,20 +149,20 @@ describe('rendered fragments', () => {
   });
 
   it('lists prices with sold-out zones', () => {
-    const body = renderSeoBody(eventPage, ORIGIN, 'ru');
+    const body = renderSeoBody(eventPage, ORIGIN, 'ru', true);
     expect(body).toContain('<li>Танцпол — 20 ₼</li>');
     expect(body).toContain('<li>VIP — 50 ₼ — мест нет</li>');
   });
 
   it('links every upcoming event from the home page', () => {
-    const body = renderSeoBody({ kind: 'home', path: '/', events: [makeEvent()] }, ORIGIN, 'ru');
+    const body = renderSeoBody({ kind: 'home', path: '/', events: [makeEvent()] }, ORIGIN, 'ru', true);
     expect(body).toContain('<a href="/e/legendy">Легенды русского рока</a>');
     expect(body).toContain('от 20 ₼');
     expect(body).toContain('<h1>Билеты на концерты BIR MANAT BAND в Баку</h1>');
   });
 
   it('marks unknown pages noindex without a canonical', () => {
-    const head = renderSeoHead({ kind: 'not-found', path: '/e/missing' }, ORIGIN, 'ru');
+    const head = renderSeoHead({ kind: 'not-found', path: '/e/missing' }, ORIGIN, 'ru', true);
     expect(head).toContain('content="noindex, follow"');
     expect(head).not.toContain('rel="canonical"');
     expect(renderSeoBody({ kind: 'not-found', path: '/e/missing' }, ORIGIN, 'ru')).toContain(
@@ -172,7 +172,7 @@ describe('rendered fragments', () => {
 
   it('renders a past concert as a noindex "has passed" page without offers', () => {
     const page: SeoPage = { kind: 'past-event', path: '/e/legendy', event: makeEvent({ prices: [] }) };
-    const head = renderSeoHead(page, ORIGIN, 'ru');
+    const head = renderSeoHead(page, ORIGIN, 'ru', true);
     expect(head).toContain('<title>Легенды русского рока, 8 января — концерт прошёл | BIR MANAT BAND</title>');
     expect(head).toContain('content="noindex, follow"');
     expect(head).not.toContain('application/ld+json');
@@ -197,14 +197,14 @@ describe('rendered fragments', () => {
   });
 
   it('renders language versions with hreflang alternates and localized copy', () => {
-    const head = renderSeoHead(eventPage, ORIGIN, 'en');
+    const head = renderSeoHead(eventPage, ORIGIN, 'en', true);
     expect(head).toContain('<title>Легенды русского рока, 8 January — tickets | BIR MANAT BAND</title>');
     expect(head).toContain(`<link rel="canonical" href="${ORIGIN}/e/legendy?lang=en">`);
     expect(head).toContain(`<link rel="alternate" hreflang="az" href="${ORIGIN}/e/legendy?lang=az">`);
     expect(head).toContain(`<link rel="alternate" hreflang="x-default" href="${ORIGIN}/e/legendy">`);
     expect(head).toContain('<meta property="og:locale" content="en_GB">');
     expect(head).toContain('"inLanguage":"en"');
-    const body = renderSeoBody(eventPage, ORIGIN, 'en');
+    const body = renderSeoBody(eventPage, ORIGIN, 'en', true);
     expect(body).toContain('<p>Rock hits</p>');
     expect(body).toContain('<a href="/?lang=en">');
     // No Azerbaijani translation: the Russian description is the fallback.

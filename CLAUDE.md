@@ -45,6 +45,9 @@
   `.env` и своя база. Деплой останавливается до запуска контейнеров, если в `.env` чужой `PUBLIC_FRONTEND_URL`, чужое имя
   compose-проекта или на staging включён боевой шлюз банка.
 - Перед деплоем прода дамп базы пишется в `backups/` папки деплоя (последние 10). Миграции назад не откатываются.
+- Индексация поиском: переменная `SEO_INDEXING_ENABLED` задаётся в workflow явно (staging `false`, prod `true`, без значения по умолчанию).
+  При `false` все страницы `noindex, nofollow`, sitemap отдаёт 404, на всех ответах `X-Robots-Tag`; сборочный скрипт `apps/frontend/scripts/apply-seo-indexing.sh`
+  правит robots.txt и index.html. OG, canonical и JSON-LD сохраняются.
 
 ## Точки входа фронта
 

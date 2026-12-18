@@ -25,5 +25,7 @@ jobs:
       environment: staging
       url: https://staging.birmanat.band
       image_tag: bmb-staging
+      # Hidden from every search engine: noindex pages, no sitemap, X-Robots-Tag.
+      seo_indexing_enabled: 'false'
       deploy_path: /var/www/staging.birmanatband
       # No analytics: test orders must not reach the real statistics.

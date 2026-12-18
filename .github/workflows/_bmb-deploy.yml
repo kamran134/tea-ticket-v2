@@ -28,6 +28,10 @@ on:
         description: Baked into the frontend; empty turns Clarity off.
         type: string
         default: ''
+      seo_indexing_enabled:
+        description: "'true' lets search engines index the site (production only), 'false' keeps it out of every search engine. No default."
+        type: string
+        required: true
 
 env:
   REGISTRY: ghcr.io
@@ -97,6 +101,7 @@ jobs:
           build-args: |
             VITE_META_PIXEL_ID=${{ inputs.meta_pixel_id }}
             VITE_CLARITY_PROJECT_ID=${{ inputs.clarity_project_id }}
+            SEO_INDEXING_ENABLED=${{ inputs.seo_indexing_enabled }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -117,14 +122,17 @@ jobs:
         env:
           ENVIRONMENT: ${{ inputs.environment }}
           PRODUCTION_PATH: ${{ secrets.BMB_DEPLOY_PATH }}
+          SEO_INDEXING: ${{ inputs.seo_indexing_enabled }}
         run: |
           case "$ENVIRONMENT" in
             production)
               [ -n "$PRODUCTION_PATH" ] || { echo "::error::Secret BMB_DEPLOY_PATH is not set"; exit 1; }
               [ "$DEPLOY_PATH" = "$PRODUCTION_PATH" ] || { echo "::error::production must deploy to BMB_DEPLOY_PATH"; exit 1; }
+              [ "$SEO_INDEXING" = true ] || { echo "::error::production must be indexed (seo_indexing_enabled: true)"; exit 1; }
               ;;
             staging)
               [ -n "$DEPLOY_PATH" ] || { echo "::error::no deploy directory"; exit 1; }
+              [ "$SEO_INDEXING" = false ] || { echo "::error::staging must stay out of search (seo_indexing_enabled: false)"; exit 1; }
               if [ "${DEPLOY_PATH%/}" = "${PRODUCTION_PATH%/}" ]; then
                 echo "::error::the staging directory is the production directory"; exit 1
               fi
@@ -159,6 +167,9 @@ jobs:
 
             ENVIRONMENT='${{ inputs.environment }}'
             PUBLIC_URL='${{ inputs.url }}'
+            # Set per environment by the calling workflow, never taken from the server .env.
+            SEO_INDEXING_ENABLED='${{ inputs.seo_indexing_enabled }}'
+            export SEO_INDEXING_ENABLED
 
             export GITHUB_REPOSITORY='${{ github.repository }}'
             # compose defaults to the :latest tag; pin it to the tag this workflow pushes.
@@ -178,6 +189,7 @@ jobs:
             fail() { echo "ERROR: $1" >&2; exit 1; }
 
             has_line "PUBLIC_FRONTEND_URL: $PUBLIC_URL/?" || fail "PUBLIC_FRONTEND_URL in .env must be $PUBLIC_URL"
+            has_line "SEO_INDEXING_ENABLED: \"?$SEO_INDEXING_ENABLED\"?" || fail "SEO_INDEXING_ENABLED resolved to something other than $SEO_INDEXING_ENABLED"
 
             # The project name owns the database volume: a different name starts an empty
             # database, the production name on staging takes over the production containers.

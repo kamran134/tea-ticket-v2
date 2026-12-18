@@ -38,6 +38,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH}
       CORS_ORIGIN: ${CORS_ORIGIN}
+      # Required, no default: 'false' on staging keeps every page out of search engines.
+      SEO_INDEXING_ENABLED: ${SEO_INDEXING_ENABLED:?set SEO_INDEXING_ENABLED to true or false}
       UPLOADS_DIR: /app/uploads
       PORT: 3000
       # kapital — Kapital Bank TXPG. mock remains only for the automated test suite.
@@ -78,6 +80,8 @@ services:
     build:
       context: ./apps/frontend
       dockerfile: Dockerfile
+      args:
+        SEO_INDEXING_ENABLED: ${SEO_INDEXING_ENABLED:?set SEO_INDEXING_ENABLED to true or false}
     image: ghcr.io/${GITHUB_REPOSITORY:-kamran134/tea-ticket-v2}/frontend:${FRONTEND_TAG:-latest}
     restart: unless-stopped
     ports:

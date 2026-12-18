@@ -25,6 +25,7 @@ jobs:
       environment: production
       url: https://tickets.birmanat.band
       image_tag: bmb
+      seo_indexing_enabled: 'true'
       # Server directory: the BMB_DEPLOY_PATH secret.
       # Analytics ids are public: visible in every visitor's browser.
       meta_pixel_id: "762788216464998"
