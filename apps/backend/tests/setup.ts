@@ -15,3 +15,4 @@ process.env.RESEND_WEBHOOK_SECRET = 'whsec_dGVzdHNlY3JldDEyMzQ1Njc4OTA=';
 if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = 'postgresql://teaticket:secret@localhost:5432/teaticket_test';
 }
+process.env.SEO_INDEXING_ENABLED = 'true';

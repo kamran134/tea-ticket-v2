@@ -1,0 +1,32 @@
+name: Deploy production
+
+# bmb-tickets-PROD -> https://tickets.birmanat.band
+on:
+  push:
+    branches: [bmb-tickets-PROD]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits instead of cancelling a running deploy.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Production
+    # A manual run from another branch must not deploy that branch's code here.
+    if: github.ref == 'refs/heads/bmb-tickets-PROD'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_bmb-deploy.yml
+    secrets: inherit
+    with:
+      environment: production
+      url: https://tickets.birmanat.band
+      image_tag: bmb
+      seo_indexing_enabled: 'true'
+      # Server directory: the BMB_DEPLOY_PATH secret.
+      # Analytics ids are public: visible in every visitor's browser.
+      meta_pixel_id: "762788216464998"
+      clarity_project_id: zswddtf7qs

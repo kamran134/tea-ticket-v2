@@ -1,0 +1,31 @@
+name: Deploy staging
+
+# bmb-tickets -> https://staging.birmanat.band
+on:
+  push:
+    branches: [bmb-tickets]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits instead of cancelling a running deploy.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Staging
+    # A manual run from another branch must not deploy that branch's code here.
+    if: github.ref == 'refs/heads/bmb-tickets'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_bmb-deploy.yml
+    secrets: inherit
+    with:
+      environment: staging
+      url: https://staging.birmanat.band
+      image_tag: bmb-staging
+      # Hidden from every search engine: noindex pages, no sitemap, X-Robots-Tag.
+      seo_indexing_enabled: 'false'
+      deploy_path: /var/www/staging.birmanatband
+      # No analytics: test orders must not reach the real statistics.

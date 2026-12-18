@@ -33,16 +33,21 @@
 
 | Ветка | Сайт | Workflow | Тег образов |
 |---|---|---|---|
-| `bmb-tickets` | staging.birmanat.band | `bmb-deploy.yml`, каждый push | `:bmb-staging` |
-| `bmb-tickets-PROD` | tickets.birmanat.band | `bmb-deploy.yml`, мерж PR | `:bmb` |
+| `bmb-tickets` | staging.birmanat.band | `deploy-staging.yml`, каждый push | `:bmb-staging` |
+| `bmb-tickets-PROD` | tickets.birmanat.band | `deploy-production.yml`, мерж PR | `:bmb` |
 | `dev` | tea-ticket.com | `deploy.yml` | `:latest` |
 
+- Оба деплоя вызывают общий `_bmb-deploy.yml` (сборка, проверки, деплой); в двух файлах только триггер и
+  параметры окружения. Все три файла одинаковы в обеих ветках.
 - Работаем в `bmb-tickets`. Релиз: PR `bmb-tickets` → `bmb-tickets-PROD`, обычный merge-коммит, **не squash** (иначе
   ветки разойдутся). Срочная правка: ветка от `bmb-tickets-PROD`, затем влить PROD обратно в `bmb-tickets`.
-- Staging и прод стоят на одном сервере в разных папках (`BMB_STAGING_DEPLOY_PATH`, `BMB_DEPLOY_PATH`), у каждого свой
+- Staging и прод стоят на одном сервере в разных папках (`/var/www/staging.birmanatband` и секрет `BMB_DEPLOY_PATH`), у каждого свой
   `.env` и своя база. Деплой останавливается до запуска контейнеров, если в `.env` чужой `PUBLIC_FRONTEND_URL`, чужое имя
   compose-проекта или на staging включён боевой шлюз банка.
 - Перед деплоем прода дамп базы пишется в `backups/` папки деплоя (последние 10). Миграции назад не откатываются.
+- Индексация поиском: переменная `SEO_INDEXING_ENABLED` задаётся в workflow явно (staging `false`, prod `true`, без значения по умолчанию).
+  При `false` все страницы `noindex, nofollow`, sitemap отдаёт 404, на всех ответах `X-Robots-Tag`; сборочный скрипт `apps/frontend/scripts/apply-seo-indexing.sh`
+  правит robots.txt и index.html. OG, canonical и JSON-LD сохраняются.
 
 ## Точки входа фронта
 
@@ -183,7 +188,7 @@ Env — по `.env.example`. Первый Super Admin создаётся при 
 
 - Компоненты зовут только `apps/frontend/src/lib/analytics/index.ts`. Воронка: `PageView` → `ViewContent` →
   `AddToCart` → `InitiateCheckout` (бронь) → `AddPaymentInfo` (уход в банк) → `Purchase`.
-- ID вшиваются при сборке (`VITE_META_PIXEL_ID`, `VITE_CLARITY_PROJECT_ID`, значения в `bmb-deploy.yml`).
+- ID вшиваются при сборке (`VITE_META_PIXEL_ID`, `VITE_CLARITY_PROJECT_ID`, значения в `deploy-production.yml`; staging собирается без них).
   Пусто = выключено.
 - **На `/ticket`, `/manage`, `/admin` скрипты Meta и Clarity не грузить**: в адресе билета его id и `returnToken`,
   на странице контакты и QR. События с `/ticket` уходят отдельным запросом с чистым адресом (`sendDetached`).

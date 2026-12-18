@@ -59,23 +59,25 @@ GitHub и публичным ответам сайтов. На сервер по
 - [ ] SSH-пользователь деплоя может писать в папку staging.
 - [ ] В nginx-блок staging: `add_header X-Robots-Tag "noindex, nofollow" always;`. Basic auth не ставить:
       он займёт заголовок `Authorization`, в котором админка передаёт JWT.
-- [ ] GitHub: секрет `BMB_STAGING_DEPLOY_PATH`. Остальные `BMB_*` общие, сервер один. У аккаунта Chronosvvo
+- [x] Путь staging `/var/www/staging.birmanatband` вписан в workflow, секрет не нужен. Остальные `BMB_*` общие, сервер один. У аккаунта Chronosvvo
       нет прав администратора репозитория, может понадобиться kamran134.
 
 ## Шаг 2. Workflow
 
-Один `bmb-deploy.yml` на обе ветки: файл одинаковый, поэтому мерж в прод не создаёт конфликтов.
+Сделано в виде трёх файлов (по просьбе 18.12): `deploy-staging.yml` (push в `bmb-tickets`), `deploy-production.yml`
+(push в `bmb-tickets-PROD`) и общий `_bmb-deploy.yml`. Файлы одинаковы в обеих ветках, мерж в прод не конфликтует.
+Ручной запуск из чужой ветки пропускается (`if: github.ref`).
 
 - [x] Триггер: `bmb-tickets` и `bmb-tickets-PROD`.
 - [x] Первый job `config` по имени ветки выдаёт тег, URL и ID аналитики. Любая другая ветка → ошибка.
-- [x] Путь деплоя: прод → `BMB_DEPLOY_PATH`, staging → `BMB_STAGING_DEPLOY_PATH`. Пустой → ошибка до копирования
+- [x] Путь деплоя: прод → `BMB_DEPLOY_PATH`, staging → `/var/www/staging.birmanatband` (в workflow). Пустой путь прода → ошибка до копирования
       файлов, без подстановки прод-пути.
 - [x] `concurrency` отдельно на каждую ветку, чтобы push в staging не отменил ожидающий деплой прода.
 - [x] SSH-скрипт: `set -euo pipefail`; остановка, если `PUBLIC_FRONTEND_URL` в `.env` не совпал с URL окружения;
       `docker image prune -f`.
 - [x] Только прод: `pg_dump` перед `up`, хранить последние 10 дампов в папке деплоя.
 - [x] После деплоя: `/health` окружения с повторами, иначе job красный.
-- [x] `CLAUDE.md`: таблица окружений и порядок релиза. `.env.example`: теги и ссылка на `bmb-deploy.yml`.
+- [x] `CLAUDE.md`: таблица окружений и порядок релиза. `.env.example`: теги и ссылка на `deploy-production.yml`.
 
 Дополнительно деплой останавливается, если у прода имя compose-проекта не `ticketsbirmanatband`, у staging оно
 такое же, как у прода, или на staging не тестовый шлюз банка. Скрипты проверены локально с подставным docker, на

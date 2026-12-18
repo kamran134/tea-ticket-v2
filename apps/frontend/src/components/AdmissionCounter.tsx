@@ -3,8 +3,6 @@ import { formatPrice, type Zone } from '../types';
 
 /** Mirrors the backend's per-order cap (services/cart-plan.ts MAX_SLOTS_PER_ORDER). */
 const MAX_TICKETS_PER_ORDER = 50;
-/** Below this many tickets left the buyer sees the exact count. */
-const FEW_LEFT = 10;
 
 interface Props {
   zone: Zone;
@@ -27,11 +25,10 @@ export function AdmissionCounter({ zone, currency, quantity, onChange }: Props) 
     );
   }
 
+  // The buyer always sees how many tickets are still on sale, not only when stock runs low.
   const hint = quantity >= max
     ? t('quantityModal.maxAvailable', { max })
-    : available <= FEW_LEFT
-      ? t('quantityModal.available', { max: available })
-      : null;
+    : t('quantityModal.available', { max: available });
 
   return (
     <div>

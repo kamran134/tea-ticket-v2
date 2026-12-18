@@ -111,8 +111,14 @@ function hreflangLinks(origin: string, path: string): string[] {
 }
 
 /** Everything page-specific in <head>: title, description, canonical, hreflang, OG/Twitter, JSON-LD. */
-export function renderSeoHead(page: SeoPage, origin: string, lang: SeoLang = DEFAULT_SEO_LANG): string {
+export function renderSeoHead(page: SeoPage, origin: string, lang: SeoLang, indexingEnabled: boolean): string {
   const meta = headMeta(page, origin, lang);
+  // Staging: every page is noindex, whatever it would otherwise be. Production keeps its own rules.
+  const robots = !indexingEnabled
+    ? 'noindex, nofollow'
+    : meta.indexable
+      ? 'index, follow, max-image-preview:large'
+      : 'noindex, follow';
   const title = escapeHtml(meta.title);
   const description = escapeHtml(meta.description);
   const pageUrl = escapeHtml(localizedUrl(origin, page.path, lang));
@@ -121,7 +127,7 @@ export function renderSeoHead(page: SeoPage, origin: string, lang: SeoLang = DEF
   const lines = [
     `<title>${title}</title>`,
     `<meta name="description" content="${description}">`,
-    `<meta name="robots" content="${meta.indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'}">`,
+    `<meta name="robots" content="${robots}">`,
     ...(meta.indexable ? [`<link rel="canonical" href="${pageUrl}">`, ...hreflangLinks(origin, page.path)] : []),
     `<meta property="og:title" content="${title}">`,
     `<meta property="og:description" content="${description}">`,

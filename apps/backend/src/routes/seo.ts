@@ -5,6 +5,7 @@ import { loadSeoPage, normalizePagePath, SeoPageCache, type SeoPage } from '../s
 import { DEFAULT_SEO_LANG, isSeoLang } from '../services/seo/locale';
 import { renderSeoBody, renderSeoHead } from '../services/seo/render';
 import { loadSitemapEntries, renderSitemapXml } from '../services/seo/sitemap';
+import { loadSeoIndexingEnabled } from '../services/seo/indexing';
 
 // Fragments for nginx SSI: the frontend's index.html includes
 //   /api/seo/head<page uri>  inside <head>
@@ -12,6 +13,7 @@ import { loadSitemapEntries, renderSitemapXml } from '../services/seo/sitemap';
 // so every client — browser, search engine or AI crawler — gets the same real HTML.
 
 const pageCache = new SeoPageCache(path => loadSeoPage(prisma, path));
+const indexingEnabled = loadSeoIndexingEnabled();
 
 function originOf(req: Request): string {
   return resolvePublicOrigin(req.get('x-forwarded-proto'), req.get('host'));
@@ -20,6 +22,11 @@ function originOf(req: Request): string {
 export const seoRouter = Router();
 
 seoRouter.get('/sitemap.xml', async (req, res) => {
+  // A staging sitemap would hand every page to search engines, so it does not exist there.
+  if (!indexingEnabled) {
+    res.status(404).type('text/plain').send('Not found');
+    return;
+  }
   try {
     const entries = await loadSitemapEntries(prisma);
     res.type('application/xml; charset=utf-8');
@@ -51,6 +58,10 @@ seoRouter.get(/^\/(head|body)(\/.*)?$/, async (req, res) => {
     page = { kind: 'unavailable', path };
   }
 
-  res.send(fragment === 'head' ? renderSeoHead(page, origin, lang) : renderSeoBody(page, origin, lang));
+  res.send(
+    fragment === 'head'
+      ? renderSeoHead(page, origin, lang, indexingEnabled)
+      : renderSeoBody(page, origin, lang),
+  );
 });
 

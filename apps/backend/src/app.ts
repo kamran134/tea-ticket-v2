@@ -19,6 +19,7 @@ import { createResendWebhookHandler } from './routes/resend-webhooks';
 import { createResendInboundWebhookHandler } from './routes/resend-inbound';
 import { inboundEmailsRouter } from './routes/inbound-emails';
 import { seoRouter } from './routes/seo';
+import { loadSeoIndexingEnabled } from './services/seo/indexing';
 import { buyRouter } from './routes/buy';
 import { checkinRouter } from './routes/checkin';
 import { checkinPassesRouter } from './routes/checkin-passes';
@@ -82,6 +83,13 @@ export function createApp(options?: {
   app.set('trust proxy', 1);
 
   app.use(helmet());
+  // Staging must never be indexed, whatever the route. Production sends no such header.
+  if (!loadSeoIndexingEnabled()) {
+    app.use((_req, res, next) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      next();
+    });
+  }
   app.use(requestIdMiddleware);
   app.use(cors({ origin: process.env.CORS_ORIGIN ?? '*' }));
 
