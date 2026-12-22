@@ -18,6 +18,7 @@ import { SeatTooltip } from './seatmap/SeatTooltip';
 import { useMapZoom } from './seatmap/useMapZoom';
 import { ThemeToggle } from './ThemeToggle';
 import { SupportContact } from './SupportContact';
+import { shapeSnow, Snowfall } from './Snow';
 
 const DESKTOP_FIT_COLS = 45;
 const FLOOR_LINE = 'rgba(255,255,255,0.06)';
@@ -695,9 +696,10 @@ export function VenueGridMap({
           {t('gridMap.skipToSelection')}
         </a>
 
-        <header className="flex justify-between items-center shrink-0 px-4 pt-4 pb-2 border-b seat-map-hairline gap-3">
+        <Snowfall />
+        <header className="seat-map-heading flex justify-between items-center shrink-0 px-4 pt-4 pb-2 border-b seat-map-hairline gap-3">
           <div id="seat-map-summary" className="min-w-0">
-            <span id="seat-map-title" className="font-semibold tracking-wide">{t('gridMap.title')}</span>
+            <span ref={shapeSnow} id="seat-map-title" className="font-semibold tracking-wide">{t('gridMap.title')}</span>
           </div>
           {/* The confirm action lives only in SelectionPanel — the sidebar from md up, the
               sticky bar below it — so it is never duplicated and always carries the total. */}
@@ -708,7 +710,8 @@ export function VenueGridMap({
               onClick={requestClose}
               title={t('common.closeEsc')}
               aria-label={t('common.close')}
-              className="seat-map-ghost-btn h-9 w-9 shrink-0 flex items-center justify-center rounded-lg transition-colors"
+              ref={shapeSnow}
+              className="map-snow-cap seat-map-ghost-btn h-9 w-9 shrink-0 flex items-center justify-center rounded-lg transition-colors"
             >
               ✕
             </button>

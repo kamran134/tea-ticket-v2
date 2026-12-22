@@ -118,14 +118,15 @@
   bottom: calc(100% - 1px);
   background:
     var(--snow-peaks, none),
-    radial-gradient(ellipse 50% 30% at 50% 75%, #edf8ff 85%, transparent 100%);
+    radial-gradient(ellipse 49% 26% at 50% 70%, #edf8ff 70%, transparent 100%);
+  border-radius: 58% 68% 38% 42% / 85% 90% 35% 40%;
   filter: drop-shadow(0 1px 0 #a2c9e4);
 }
 
 .site-header .snow-cap::after {
   width: calc(100% + 4px);
   left: -2px;
-  border-radius: 40% 40% 3px 3px;
+  border-radius: 56% 65% 38% 45% / 85% 90% 38% 42%;
 }
 
 .snow-logo::before,
@@ -140,7 +141,7 @@
   background:
     var(--snow-peaks, none),
     radial-gradient(ellipse 50% 34% at 50% 68%, #edf8ff 90%, transparent 100%);
-  border-radius: 50% 50% 3px 3px;
+  border-radius: 60% 70% 40% 45% / 90% 85% 40% 40%;
 }
 
 .snow-logo::after {
@@ -507,6 +508,7 @@
 
 /* Seat map: light by default, dark when html.dark */
 .seat-map-overlay {
+  isolation: isolate;
   --map-bg: #ffffff;
   --map-fg: #1f2937;
   --map-muted: #6b7280;
@@ -531,6 +533,46 @@
   --stage-accent: #d4af37;
   background: var(--map-bg);
   color: var(--map-fg);
+}
+
+.app-bg:has(.seat-map-overlay) .site-header {
+  visibility: hidden;
+}
+
+.seat-map-heading {
+  position: relative;
+  z-index: 1;
+}
+
+.seat-map-heading #seat-map-title {
+  position: relative;
+}
+
+.seat-map-heading #seat-map-title::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  bottom: calc(100% + 1px);
+  left: 0;
+  width: 100%;
+  height: 8px;
+  background: var(--snow-peaks, none);
+}
+
+.seat-map-heading .map-snow-cap {
+  position: relative;
+}
+
+.seat-map-heading .map-snow-cap::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  bottom: calc(100% - 1px);
+  left: -2px;
+  width: calc(100% + 4px);
+  height: 10px;
+  border-radius: 56% 65% 38% 45% / 85% 90% 38% 42%;
+  background: var(--snow-peaks, none);
 }
 
 .dark .seat-map-overlay {
