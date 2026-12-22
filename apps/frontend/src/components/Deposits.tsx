@@ -31,12 +31,6 @@ function useLabels() {
   const { i18n } = useTranslation();
   return i18n.language === 'az' ? copy.az : i18n.language === 'en' ? copy.en : copy.ru;
 }
-export function useDepositHint() {
-  const l = useLabels();
-  return (z: Zone) => !z.depositMode || z.depositMode === 'NONE' ? '' :
-    ' · ' + l[0] + ' ' + z.depositAmount + ' ₼ ' + l[z.depositMode === 'PERSON' ? 1 : 2] +
-    (z.depositMode === 'WHOLE' ? ' · ' + l[3] : '');
-}
 export function DepositLabel({ zone, count = 1 }: { zone: Zone; count?: number }) {
   const l = useLabels();
   if (!zone.depositMode || zone.depositMode === 'NONE') return null;
@@ -53,7 +47,7 @@ export function DepositSummary({ zones, cart }: { zones: Zone[]; cart: CartLine[
   const l = useLabels();
   const terms = depositTerms(zones, cart);
   if (!Object.keys(terms).length) return null;
-  return <div className="bg-amber-50 text-amber-950 border border-amber-300 rounded-xl p-4 text-sm space-y-3">
+  return <div className="rounded-xl border p-4 text-sm space-y-3" style={{ backgroundColor: '#fff3d6', color: '#422607', borderColor: '#d9a441' }}>
     {zones.filter(z => terms[z.id]).map(zone => {
       const lines = cart.filter(line => line.zoneId === zone.id);
       return [...new Set(lines.map(line => line.tableNumber))].map(number =>

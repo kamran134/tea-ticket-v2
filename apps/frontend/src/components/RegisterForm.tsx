@@ -1,4 +1,4 @@
-import { DepositDialog, DepositLabel, DepositSummary, depositTerms, useDepositHint } from './Deposits';
+import { DepositDialog, depositTerms } from './Deposits';
 import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -223,7 +223,6 @@ export function RegisterForm({ slug }: Props) {
     tickets: t('register.tickets', { count }),
   });
 
-  const depositHint = useDepositHint();
   const [depositOpen, setDepositOpen] = useState(false);
   const toggleSeat = (zone: Zone, seat: Seat, table?: ZoneTable) => {
     if (table && zone.depositMode === 'WHOLE') {
@@ -470,8 +469,6 @@ export function RegisterForm({ slug }: Props) {
           <SupportContact className="mb-4" />
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {zones.filter(z => !isPhantomZone(z) && z.depositMode && z.depositMode !== 'NONE').map(z =>
-              <div key={z.id} className="rounded-xl border p-3"><strong>{z.name}</strong><DepositLabel zone={z}/></div>)}
             {generalAdmission && (admissionZone ? (
               <AdmissionCounter
                 zone={admissionZone}
@@ -619,7 +616,6 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            <DepositSummary zones={zones} cart={cart}/>
             {cart.length > 0 && !generalAdmission && (
               <div data-testid="cart" className="bg-gray-50 rounded-xl p-3 space-y-2 border border-gray-200">
                 <div className="text-sm font-medium text-gray-700">{t('register.cart')}</div>
@@ -880,7 +876,7 @@ export function RegisterForm({ slug }: Props) {
         confirm={() => { setDepositOpen(false); void handleSubmit(); }} />}
       {quantityModalZone && (
         <QuantityModal
-          title={quantityModalZone.name + depositHint(quantityModalZone)}
+          title={quantityModalZone.name}
           price={quantityModalZone.price}
           currency={currency}
           quantity={cartQuantityByZone[quantityModalZone.id] ?? 0}
@@ -892,7 +888,7 @@ export function RegisterForm({ slug }: Props) {
 
       {quantityModalTable && (
         <TableSeatPicker
-          zoneName={quantityModalTable.zone.name + depositHint(quantityModalTable.zone)}
+          zoneName={quantityModalTable.zone.name}
           table={quantityModalTable.table}
           seats={quantityModalTable.table.seats ?? []}
           selectedSeatIds={cartSeatIds}

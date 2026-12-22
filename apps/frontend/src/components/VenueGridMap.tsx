@@ -1,4 +1,3 @@
-import { useDepositHint } from './Deposits';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
@@ -69,7 +68,6 @@ export function VenueGridMap({
   onPromoChange, onPromoApply, onPromoClear, quote,
 }: Props) {
   const { t } = useTranslation();
-  const depositHint = useDepositHint();
   const layout = venue.gridLayout;
   const scrollRef = useRef<HTMLDivElement>(null);
   const { zoom, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut, canReset } = useMapZoom(scrollRef);
@@ -416,7 +414,7 @@ export function VenueGridMap({
             const tooltip = t('gridMap.seatTooltip', {
               zone: zone.name,
               number: seat.number,
-              price: formatPrice(zone.price, currency) + depositHint(zone),
+              price: formatPrice(zone.price, currency),
               occupied: status === 'occupied' ? ` · ${t('gridMap.occupied')}` : '',
             });
             return (
@@ -432,7 +430,7 @@ export function VenueGridMap({
                   ariaLabel={t('gridMap.seatAria', {
                     zone: zone.name,
                     number: seat.number,
-                    price: formatPrice(zone.price, currency) + depositHint(zone),
+                    price: formatPrice(zone.price, currency),
                     status: statusLabel(status),
                   })}
                   onToggle={() => onSeatToggle(zone, seat)}
@@ -484,7 +482,7 @@ export function VenueGridMap({
           const isEmpty = inCart === 0 && (zone.available ?? 0) <= 0;
           const tooltip = t('gridMap.zoneTooltip', {
             zone: zone.name,
-            price: formatPrice(zone.price, currency) + depositHint(zone),
+            price: formatPrice(zone.price, currency),
             empty: isEmpty ? ` · ${t('gridMap.noSeats')}` : '',
           });
           return (
@@ -494,7 +492,7 @@ export function VenueGridMap({
               title={tooltip}
               aria-label={t('gridMap.zoneAria', {
                 zone: zone.name,
-                price: formatPrice(zone.price, currency) + depositHint(zone),
+                price: formatPrice(zone.price, currency),
                 status: isEmpty ? t('gridMap.statusEmpty') : t('gridMap.statusAvailable'),
               })}
               style={{
@@ -577,7 +575,7 @@ export function VenueGridMap({
                 zone: zone.name,
                 table: table.number,
                 seat: seat.number,
-                price: formatPrice(zone.price, currency) + depositHint(zone),
+                price: formatPrice(zone.price, currency),
                 occupied: status === 'occupied' ? ` · ${t('gridMap.occupied')}` : '',
               });
               const hit = Math.max(marker.width, marker.height);
@@ -600,7 +598,7 @@ export function VenueGridMap({
                     zone: zone.name,
                     table: table.number,
                     seat: seat.number,
-                    price: formatPrice(zone.price, currency) + depositHint(zone),
+                    price: formatPrice(zone.price, currency),
                     status: statusLabel(status),
                   })}
                   onToggle={() => onSeatToggle(zone, seat, table)}
@@ -621,7 +619,7 @@ export function VenueGridMap({
                 number: table.number,
                 remaining,
                 total: table.chairCount,
-                price: formatPrice(zone.price, currency) + depositHint(zone),
+                price: formatPrice(zone.price, currency),
               })}
               onClick={() => onTableOpen(zone, table)}
               className="absolute z-[5] pointer-events-auto rounded-full bg-transparent"
@@ -664,7 +662,7 @@ export function VenueGridMap({
       label: zone.name,
       swatch: 'zone' as const,
       color: zoneColor(zone, index),
-      hint: `${formatPrice(zone.price, currency)}${depositHint(zone)}${zone.available !== undefined ? ` · ${isEmpty ? t('gridMap.noSeats') : t('gridMap.seatsAvailable', { count: zone.available })}` : ''}${picked > 0 ? ` × ${picked}` : ''}`,
+      hint: `${formatPrice(zone.price, currency)}${zone.available !== undefined ? ` · ${isEmpty ? t('gridMap.noSeats') : t('gridMap.seatsAvailable', { count: zone.available })}` : ''}${picked > 0 ? ` × ${picked}` : ''}`,
       active: picked > 0,
       disabled: isEmpty && zone.type === 'GENERAL',
       onClick: zone.type === 'GENERAL' && !isEmpty ? () => onZoneOpen(zone) : undefined,
