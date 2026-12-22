@@ -62,7 +62,7 @@ export function SelectionPanel({
             type="button"
             onClick={onContinue}
             data-testid="map-continue"
-            className="h-11 px-4 rounded-xl bg-brand text-neutral-950 text-sm font-semibold hover:bg-brand-hover transition-colors"
+            className="h-11 px-4 rounded-xl bg-green-600 text-white text-sm font-semibold hover:bg-green-700 transition-colors"
           >
             {continueLabel}
           </button>
@@ -117,7 +117,7 @@ export function SelectionPanel({
           type="button"
           onClick={onContinue}
           data-testid="map-continue"
-          className="w-full h-11 rounded-xl bg-brand text-neutral-950 font-semibold hover:bg-brand-hover transition-colors"
+          className="w-full h-11 rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700 transition-colors"
         >
           {continueLabel}
         </button>
