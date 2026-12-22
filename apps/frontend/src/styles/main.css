@@ -61,6 +61,21 @@
 
 .snowfall span:nth-child(even) { --drift: -24px; }
 
+:root:not(.dark) .snowfall span {
+  background: #f8fcff;
+  box-shadow: 0 0 2px 1px #627d98a6;
+  opacity: .55;
+}
+
+:root:not(.dark) .snowfall span:nth-child(3n) {
+  opacity: .75;
+  filter: blur(.4px);
+}
+
+:root:not(.dark) .seat-map-heading :is(#seat-map-title, .map-snow-cap)::after {
+  filter: drop-shadow(0 1px 1px #607e9d);
+}
+
 @keyframes snow-drift {
   0% { transform: translate(0, 0); }
   35% { transform: translate(var(--drift, 30px), 36vh); }
@@ -337,8 +352,27 @@
 
 .app-bg {
   min-height: 100vh;
-  background-image: linear-gradient(to bottom right, #fbf7ec, #f5ecd0);
-  color: #1f2937;
+  background-image: linear-gradient(to bottom right, #d4cdbd, #c7bda7);
+  color: #242620;
+}
+
+:root:not(.dark) .app-bg .text-gray-600,
+:root:not(.dark) .app-bg .text-gray-500,
+:root:not(.dark) .app-bg .text-gray-400 {
+  color: #383b36;
+}
+
+:root:not(.dark) .app-bg .text-brand,
+:root:not(.dark) .app-bg a[href^="mailto:"] {
+  color: #70500b;
+}
+
+:root:not(.dark) .app-bg .bg-white:not(.keep-white) {
+  background-color: #ded7c8;
+}
+
+:root:not(.dark) .app-bg .bg-gray-50 {
+  background-color: #d7cfbf;
 }
 
 .dark .app-bg {
@@ -509,15 +543,15 @@
 /* Seat map: light by default, dark when html.dark */
 .seat-map-overlay {
   isolation: isolate;
-  --map-bg: #ffffff;
+  --map-bg: #e4dfd3;
   --map-fg: #1f2937;
   --map-muted: #6b7280;
   --map-border: #e5e7eb;
-  --map-aside: #f9fafb;
+  --map-aside: #dcd6c8;
   --map-chip-bg: rgb(212 175 55 / 0.12);
   --map-chip-fg: #a17c2a;
   --map-chip-border: rgb(212 175 55 / 0.45);
-  --seat-available-fill: #ffffff;
+  --seat-available-fill: #eee9dd;
   --seat-available-text: #374151;
   --seat-selected-fill: #d4af37;
   --seat-selected-stroke: #a17c2a;
