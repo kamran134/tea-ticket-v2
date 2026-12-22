@@ -285,7 +285,7 @@ export function VenueGridMap({
     : t('common.done');
 
   const mapPromo = (id: string) => (
-    selectedTotal <= 0 ? null : (
+    (
       <div className="space-y-2">
         <PromoCodeField
           id={id}
@@ -338,6 +338,7 @@ export function VenueGridMap({
       cols={layout.cols}
       maxHeight="100%"
       fitCols={DESKTOP_FIT_COLS}
+      fitMobile
       cellSize={48}
       zoom={zoom}
       tone="dark"

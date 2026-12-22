@@ -47,7 +47,7 @@ export function DepositSummary({ zones, cart }: { zones: Zone[]; cart: CartLine[
   const l = useLabels();
   const terms = depositTerms(zones, cart);
   if (!Object.keys(terms).length) return null;
-  return <div className="rounded-xl border p-4 text-sm space-y-3" style={{ backgroundColor: '#fff3d6', color: '#422607', borderColor: '#d9a441' }}>
+  return <div className="deposit-summary rounded-xl border p-4 text-sm space-y-3">
     {zones.filter(z => terms[z.id]).map(zone => {
       const lines = cart.filter(line => line.zoneId === zone.id);
       return [...new Set(lines.map(line => line.tableNumber))].map(number =>
@@ -65,13 +65,13 @@ export function DepositDialog({ zones, cart, close, confirm }: {
   const [ok, setOk] = useState(false);
   const l = useLabels();
   useEffect(() => { ref.current?.showModal(); }, []);
-  return <dialog ref={ref} aria-label={l[0]} onCancel={close} className="m-auto rounded-2xl w-[92%] max-w-md p-6 backdrop:bg-black/60">
+  return <dialog ref={ref} aria-label={l[0]} onCancel={close} className="deposit-dialog m-auto rounded-2xl w-[92%] max-w-md p-6">
     <h2 className="text-xl font-bold mb-4">{l[0]}</h2>
     <DepositSummary zones={zones} cart={cart}/>
     <label className="my-5 flex gap-3"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)}/>{l[5]}</label>
     <div className="flex justify-between">
       <button type="button" onClick={close}>{l[6]}</button>
-      <button type="button" className="bg-brand text-neutral-950 rounded-lg p-3 disabled:opacity-40" disabled={!ok} onClick={confirm}>{l[7]}</button>
+      <button type="button" className="bg-green-600 text-white hover:bg-green-700 font-semibold rounded-lg px-5 py-3 disabled:opacity-50" disabled={!ok} onClick={confirm}>{l[7]}</button>
     </div>
   </dialog>;
 }

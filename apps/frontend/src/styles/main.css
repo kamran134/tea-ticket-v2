@@ -652,6 +652,21 @@
   }
 }
 
+@media (max-width: 767px) {
+  .seat-map-canvas.grid-canvas-fit-mobile {
+    --grid-cell-min: 0px;
+    --grid-fit-cols: var(--grid-mobile-cols);
+  }
+
+  .seat-map-overlay {
+    height: 100dvh;
+  }
+
+  .seat-map-overlay .grid-canvas-fit-mobile {
+    height: 100%;
+  }
+}
+
 .dark .seat-map-canvas {
   background:
     radial-gradient(120% 80% at 50% 0%, rgba(212, 175, 55, 0.07), transparent 55%),
@@ -850,6 +865,37 @@
 
 .seat-marker--cell .seat-marker-number {
   font-size: 14px;
+}
+
+.deposit-dialog {
+  background: #fff;
+  color: #202124;
+  border: 1px solid #d1d5db;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 35%), 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.deposit-dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+  backdrop-filter: blur(3px);
+}
+
+.deposit-summary {
+  background: #fff7e5;
+  color: #422607;
+  border-color: #d9a441;
+}
+
+.dark .deposit-dialog {
+  background: #242427;
+  color: #f5f5f5;
+  border-color: #55555c;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 65%), 0 4px 14px rgb(0 0 0 / 35%);
+}
+
+.dark .deposit-summary {
+  background: #343027;
+  color: #f8e4b5;
+  border-color: #796337;
 }
 
 .seat-legend-swatch {

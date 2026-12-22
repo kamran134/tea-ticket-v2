@@ -178,10 +178,7 @@ export function RegisterForm({ slug }: Props) {
     if (!venue || cart.length === 0) {
       setQuote(null);
       setPromoLoading(false);
-      if (cart.length === 0) {
-        setAppliedCode(null);
-        setPromoError('');
-      }
+      if (cart.length === 0) setPromoError('');
       return;
     }
     const venueId = venue.id;
@@ -775,8 +772,7 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            {cartTotal > 0 && (
-              <PromoCodeField
+            <PromoCodeField
                 id="promo-code"
                 testId="promo-code"
                 applyTestId="promo-apply"
@@ -790,7 +786,6 @@ export function RegisterForm({ slug }: Props) {
                 onApply={applyPromo}
                 onClear={clearPromo}
               />
-            )}
 
             {cartTotal > 0 && (
               <div className="p-4 bg-brand/10 border border-brand/30 rounded-xl space-y-1">

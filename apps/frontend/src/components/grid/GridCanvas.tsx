@@ -14,6 +14,8 @@ interface Props {
    * Omit to keep the cell fixed at GRID_CELL_SIZE (used by the admin editor).
    */
   fitCols?: number;
+  /** Fit the entire hall on narrow screens. */
+  fitMobile?: boolean;
   /** Pixel size of one cell before fitCols shrinking. Default GRID_CELL_SIZE. */
   cellSize?: number;
   /** Visual scale on top of the fitted cell size. Pan remains native overflow. */
@@ -42,6 +44,7 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
     cols,
     maxHeight,
     fitCols,
+    fitMobile = false,
     cellSize = GRID_CELL_SIZE,
     zoom = 1,
     tone = 'light',
@@ -58,7 +61,7 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
   // than inline so a media query can raise it for touch: fitting 45 columns into a phone
   // produced ~8px cells, well under a tappable target. Defaults to 0, i.e. fit as before.
   const trackSize = fitCols
-    ? `max(var(--grid-cell-min, 0px), min(${cellSize}px, calc((100cqw - 2px) / ${Math.min(cols, fitCols)})))`
+    ? `max(var(--grid-cell-min, 0px), min(${cellSize}px, calc((100cqw - 2px) / var(--grid-fit-cols, ${Math.min(cols, fitCols)}))))`
     : `${cellSize}px`;
 
   const scale = zoom > 0 && zoom !== 1 ? zoom : 1;
@@ -69,9 +72,10 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
       className={[
         'w-full rounded-xl border select-none overflow-auto overscroll-contain',
         tone === 'dark' ? 'seat-map-canvas' : 'border-gray-200 bg-gray-100',
+        fitMobile ? 'grid-canvas-fit-mobile' : '',
         className ?? '',
       ].join(' ')}
-      style={{ maxHeight, containerType: 'inline-size' }}
+      style={{ maxHeight, containerType: 'inline-size', '--grid-mobile-cols': cols } as React.CSSProperties}
       onMouseLeave={onMouseLeave}
       onScroll={onScroll}
     >
