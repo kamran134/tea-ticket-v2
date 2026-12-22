@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import brandLogo from '../assets/brand-logo.png';
+import { shapeSnow } from './Snow';
 import { hasConsentSettings, openConsentSettings } from '../lib/analytics';
 import { LEGAL_PAGES } from '../legal/pages';
 import {
@@ -20,7 +21,7 @@ export function Footer() {
     <footer className="site-footer border-t border-[var(--footer-border)] mt-12 md:mt-32">
       <div className="site-container py-10 md:py-16 grid gap-10 md:gap-12 md:grid-cols-4">
         <div className="md:col-span-2">
-          <a href={SITE_URL}>
+          <a ref={shapeSnow} href={SITE_URL} className="snow-logo block w-fit">
             <img
               src={brandLogo}
               alt="BIR MANAT BAND"

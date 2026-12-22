@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../theme/ThemeProvider';
+import { shapeSnow } from './Snow';
 
 interface Props {
   variant?: 'header' | 'page' | 'map';
@@ -7,7 +8,7 @@ interface Props {
 
 const VARIANT_CLASS: Record<NonNullable<Props['variant']>, string> = {
   header:
-    'size-10 grid place-items-center rounded-sm border border-[var(--header-border)] text-[var(--header-muted)] hover:text-[var(--header-accent)] transition-colors',
+    'snow-cap size-10 grid place-items-center rounded-sm border border-[var(--header-border)] text-[var(--header-muted)] hover:text-[var(--header-accent)] transition-colors',
   page:
     'size-10 grid place-items-center rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 dark:border-zinc-600 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-colors',
   map: 'seat-map-ghost-btn h-9 w-9 shrink-0 grid place-items-center rounded-lg transition-colors',
@@ -20,6 +21,7 @@ export function ThemeToggle({ variant = 'page' }: Props) {
 
   return (
     <button
+      ref={variant === 'header' ? shapeSnow : undefined}
       type="button"
       onClick={toggleTheme}
       aria-label={t('header.toggleTheme', { theme: t(next === 'dark' ? 'header.themeDark' : 'header.themeLight') })}

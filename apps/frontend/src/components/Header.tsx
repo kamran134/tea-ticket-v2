@@ -5,6 +5,27 @@ import { changeLanguage } from '../i18n';
 import { LANGS, type Lang } from '../i18n/types';
 import { SITE_URL } from '../lib/site';
 import { ThemeToggle } from './ThemeToggle';
+import { shakeOffSnow, shapeSnow } from './Snow';
+
+function HolidayLights() {
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('lights') === 'top') {
+    return (
+      <div className="holiday-lights" aria-hidden="true">
+        {Array.from({ length: 40 }, (_, index) => <span key={index} />)}
+      </div>
+    );
+  }
+
+  return (
+    <div className="holiday-garland" aria-hidden="true">
+      {Array.from({ length: 15 }, (_, index) => (
+        <span className="garland-arc" key={index}>
+          {Array.from({ length: 7 }, (_, bulb) => <i key={bulb} />)}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function Header() {
   const { t, i18n } = useTranslation();
@@ -30,12 +51,14 @@ export function Header() {
 
   return (
     <header
+      onClickCapture={shakeOffSnow}
       className={`site-header fixed top-0 left-0 right-0 z-50 ${
         scrolled || open ? 'is-scrolled' : ''
       }`}
     >
+      <HolidayLights />
       <div className="site-container flex h-[72px] sm:h-[86px] items-center justify-between gap-3">
-        <a href={SITE_URL} className="group block shrink-0 min-w-0">
+        <a ref={shapeSnow} href={SITE_URL} className="snow-logo group block shrink-0 min-w-0">
           <img
             src={brandLogo}
             alt="BIR MANAT BAND"
@@ -49,6 +72,7 @@ export function Header() {
           {sectionLinks.map(l => (
             <a
               key={l.href}
+              ref={shapeSnow}
               href={l.href}
               className="text-[12px] xl:text-[13px] tracking-[0.12em] xl:tracking-[0.18em] uppercase text-[var(--header-muted)] hover:text-[var(--header-accent)] transition-colors whitespace-nowrap"
             >
@@ -62,6 +86,7 @@ export function Header() {
             {LANGS.map(l => (
               <button
                 key={l}
+                ref={shapeSnow}
                 type="button"
                 onClick={() => handleLangChange(l)}
                 aria-label={t('header.switchLanguage', { lang: l.toUpperCase() })}
@@ -81,11 +106,12 @@ export function Header() {
           </div>
 
           <button
+            ref={shapeSnow}
             type="button"
             onClick={() => setOpen(o => !o)}
             aria-label={t('common.menu')}
             aria-expanded={open}
-            className="lg:hidden size-10 grid place-items-center border border-[var(--header-border)] rounded-sm"
+            className="snow-cap lg:hidden size-10 grid place-items-center border border-[var(--header-border)] rounded-sm"
           >
             <span className="relative block w-5 h-[2px] bg-white before:content-[''] before:absolute before:-top-1.5 before:left-0 before:w-5 before:h-[2px] before:bg-white after:content-[''] after:absolute after:top-1.5 after:left-0 after:w-5 after:h-[2px] after:bg-white" />
           </button>
@@ -109,6 +135,7 @@ export function Header() {
               {LANGS.map(l => (
                 <button
                   key={l}
+                  ref={shapeSnow}
                   type="button"
                   onClick={() => handleLangChange(l)}
                   aria-label={t('header.switchLanguage', { lang: l.toUpperCase() })}
