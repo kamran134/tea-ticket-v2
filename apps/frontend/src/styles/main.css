@@ -787,7 +787,6 @@
 .seat-marker--cell .seat-marker-disc {
   width: min(72%, 36px);
   height: min(72%, 36px);
-  font-size: clamp(8px, 38%, 12px);
 }
 
 .seat-marker--overlay .seat-marker-disc {
@@ -795,7 +794,6 @@
   height: 72%;
   min-width: 22px;
   min-height: 22px;
-  font-size: 11px;
 }
 
 .seat-marker--rect .seat-marker-disc {
@@ -847,6 +845,11 @@
 .seat-marker-number {
   position: relative;
   z-index: 1;
+  font-size: 13px;
+}
+
+.seat-marker--cell .seat-marker-number {
+  font-size: 14px;
 }
 
 .seat-legend-swatch {
