@@ -28,6 +28,7 @@ const az = {
     about: 'Haqqımızda — Tickets Bir Manat',
   },
   header: {
+    gifts: 'Hədiyyə sertifikatı',
     events: 'Tədbirlərimiz',
     about: 'Haqqımızda',
     whatsapp: 'WhatsApp',

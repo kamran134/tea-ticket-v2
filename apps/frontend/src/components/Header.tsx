@@ -1,3 +1,4 @@
+import { gifts } from '../services/api';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import brandLogo from '../assets/brand-logo.png';
@@ -33,10 +34,15 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const lang = i18n.language as Lang;
 
+  const [showGifts, setShowGifts] = useState(false);
+  useEffect(() => {
+    gifts<{ enabled: boolean; options: unknown[] }>().then(data => setShowGifts(data.enabled && !!data.options.length)).catch(() => {});
+  }, []);
   const sectionLinks = useMemo(() => [
+    ...(showGifts ? [{ href: '/gift-cards', label: '🎁 ' + t('header.gifts') }] : []),
     { href: '/', label: t('header.events') },
     { href: '/about', label: t('header.about') },
-  ], [t]);
+  ], [t, showGifts]);
 
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 0);

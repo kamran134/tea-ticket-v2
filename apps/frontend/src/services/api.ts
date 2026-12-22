@@ -100,6 +100,17 @@ function checkinHeaders(): Record<string, string> {
   return pass ? { [CHECKIN_PASS_HEADER]: pass } : authHeaders();
 }
 
+export function giftPdfUrl(token: string) {
+  return API_URL + '/api/gifts/pdf/' + encodeURIComponent(token);
+}
+
+export function gifts<T>(path = '', body?: unknown) {
+  return request<T>('/api/gifts' + path, {
+    headers: path.startsWith('/admin') ? authHeaders() : {},
+    ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+  });
+}
+
 export const api = {
   async login(email: string, password: string): Promise<{ token: string; user: CurrentAdmin }> {
     return request('/api/auth/login', {
@@ -353,6 +364,7 @@ export const api = {
     items: CartItem[];
     guestNames?: string[];
     promoCode?: string;
+    deposits?: Record<string, string>;
   }): Promise<RegisterResult> {
     return request('/api/tickets/register', {
       method: 'POST',
@@ -524,6 +536,7 @@ export const api = {
   },
 
   async createVenue(data: {
+    active?: boolean;
     name: string;
     /** Omitted for an announced (SOON) event. */
     date?: string;
@@ -545,6 +558,7 @@ export const api = {
       headers: authHeaders(),
       body: JSON.stringify({
         name: data.name,
+        active: data.active,
         ...(data.date !== undefined && { date: data.date }),
         soon: data.soon === true,
         salesDisabled: data.salesDisabled === true,

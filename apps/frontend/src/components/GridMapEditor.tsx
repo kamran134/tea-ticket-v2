@@ -1,3 +1,4 @@
+import { DepositFields, noDeposit } from './Deposits';
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { api } from '../services/api';
 import type { Venue, Zone, ZoneTable, ZoneType, TableShape, GridLayout, GridCellState, GridTemplateSummary, GridTemplateZoneSlot } from '../types';
@@ -183,6 +184,8 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
 
   // Zone creation form
   const [showZoneForm, setShowZoneForm] = useState(false);
+  const [newDeposit, setNewDeposit] = useState(noDeposit);
+  const [editDeposit, setEditDeposit] = useState(noDeposit);
   const [newZoneName, setNewZoneName] = useState('');
   const [newZonePrice, setNewZonePrice] = useState('');
   const [newZoneColor, setNewZoneColor] = useState(ZONE_COLORS[0]);
@@ -384,6 +387,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
 
   const resetZoneForm = () => {
     setNewZoneName('');
+    setNewDeposit(noDeposit);
     setNewZonePrice('');
     setNewZoneType('SEATED');
     setNewZoneCapacity('');
@@ -403,6 +407,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         venueId: venue.id,
         name: newZoneName.trim(),
         price: Number(newZonePrice),
+        ...newDeposit,
         capacity: newZoneType === 'GENERAL' ? Number(newZoneCapacity) : 1,
         sortOrder: zones.length,
         type: newZoneType,
@@ -435,6 +440,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
   }, []);
 
   const startEditZone = (zone: Zone) => {
+    setEditDeposit({ depositMode: zone.depositMode ?? 'NONE', depositAmount: zone.depositAmount ?? 0, depositNote: zone.depositNote ?? '' });
     setEditingZoneId(zone.id);
     setEditZoneName(zone.name);
     setEditZonePrice(String(zone.price));
@@ -451,6 +457,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
       const updated = await api.updateZone(zone.id, {
         name: editZoneName.trim(),
         price: Number(editZonePrice),
+        ...editDeposit,
         color: editZoneColor,
         ...(zone.type === 'GENERAL' && editZoneCapacity && { capacity: Number(editZoneCapacity) }),
         ...(zone.type === 'TABLE' && editZoneTableChairs && { tableChairs: Number(editZoneTableChairs) }),
@@ -755,6 +762,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
           min="0"
         />
       </div>
+      <DepositFields value={editDeposit} change={setEditDeposit} table={zone.type === 'TABLE'} />
       {zone.type === 'GENERAL' && (
         <div>
           <label className="block text-xs text-gray-500 mb-1">Вместимость</label>
@@ -1133,11 +1141,12 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
                   min="0"
                 />
               </div>
+              <DepositFields value={newDeposit} change={setNewDeposit} table={newZoneType === 'TABLE'} />
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Тип зоны</label>
                 <select
                   value={newZoneType}
-                  onChange={e => setNewZoneType(e.target.value as ZoneType)}
+                  onChange={e => { setNewZoneType(e.target.value as ZoneType); setNewDeposit(noDeposit); }}
                   className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
                 >
                   <option value="SEATED">Места на сетке</option>

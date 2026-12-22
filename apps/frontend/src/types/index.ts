@@ -70,6 +70,9 @@ export type ZoneType = 'GENERAL' | 'SEATED' | 'TABLE';
 export type TableShape = 'ROUND' | 'RECT' | 'SOFA';
 
 export interface Zone {
+  depositMode?: 'NONE' | 'PERSON' | 'TABLE' | 'WHOLE';
+  depositAmount?: number;
+  depositNote?: string;
   id: string;
   venueId: string;
   name: string;
@@ -134,6 +137,7 @@ export interface Ticket {
   venueId: string;
   zoneId: string;
   zoneName: string;
+  depositInfo?: string | null;
   price: number;
   listPrice?: number | null;
   discountAmount?: number;

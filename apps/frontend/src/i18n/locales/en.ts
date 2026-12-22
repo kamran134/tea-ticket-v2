@@ -28,6 +28,7 @@ const en = {
     about: 'About us — Tickets Bir Manat',
   },
   header: {
+    gifts: 'Gift certificate',
     events: 'Our events',
     about: 'About us',
     whatsapp: 'WhatsApp',

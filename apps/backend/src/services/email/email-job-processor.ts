@@ -1,3 +1,4 @@
+import { giftCopy, giftPdf } from '../gift-pdf';
 import { EmailJobStatus, PrismaClient } from '@prisma/client';
 import QRCode from 'qrcode';
 import type { EmailConfig } from './config';
@@ -85,6 +86,22 @@ export function createEmailJobProcessor(
     );
 
     try {
+      if (job.type === 'GIFT_CERTIFICATE') {
+        const order = await prisma.giftOrder.findUniqueOrThrow({ where: { id: job.checkoutId } });
+        const t = giftCopy(order.lang);
+        const subject = 'BIR MANAT BAND • ' + t[0] + ' ' + t[1];
+        const parts = [t[8], t[2], t[6], t[7], '+994 10 475 95 37'];
+        const { providerMessageId } = await sender.send({
+          jobId, checkoutId: job.checkoutId, recipient: job.recipient, subject,
+          text: parts.join('\n\n'), html: parts.map(p => '<p>' + p + '</p>').join(''),
+          ticketPdf: { filename: 'Bir-Manat-Gift.pdf', content: await giftPdf(order, config.replyTo) },
+          replyTo: config.replyTo,
+        });
+        await prisma.emailJob.update({ where: { id: jobId }, data: {
+          status: 'ACCEPTED', providerMessageId, acceptedAt: new Date(), lockedAt: null, lastError: null,
+        } });
+        return;
+      }
       const tickets = await prisma.ticket.findMany({
         where: {
           OR: [{ id: job.checkoutId }, { groupId: job.checkoutId }],
@@ -119,7 +136,9 @@ export function createEmailJobProcessor(
         eventName: tickets[0].venue.name,
         eventDate: tickets[0].venue.date,
         buyerName: tickets[0].name,
-        zoneName: tickets[0].zoneName || tickets[0].zone.name,
+        zoneName: [tickets[0].zoneName || tickets[0].zone.name,
+          ...new Set(tickets.filter(t => t.depositInfo).map(t => [t.zoneName, t.table && '№' + t.table.number, t.depositInfo].filter(Boolean).join(' '))),
+        ].join(' · '),
         seatLabels,
         tableLabel: table ? String(table.number) : null,
         ticketCount: tickets.length,

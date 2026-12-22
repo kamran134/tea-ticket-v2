@@ -329,6 +329,7 @@ const registerSchema = z.object({
   venueId: z.string().min(1),
   items: z.array(cartItemSchema).min(1).max(20),
   guestNames: z.array(z.string().max(200)).max(50).optional().default([]),
+  deposits: z.record(z.string()).optional(),
   promoCode: z.string().trim().min(1).max(32).optional(),
 });
 
@@ -367,6 +368,13 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
         throw new AppError(ErrorCodes.ZONE_NOT_FOUND, 'One or more zones not found', 404);
       }
 
+      for (const zone of zones) {
+        if (zone.depositMode === 'NONE') continue;
+        const terms = JSON.stringify([zone.depositMode, zone.depositAmount, zone.depositNote]);
+        if (parsed.data.deposits?.[zone.id] !== terms) {
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Обновите страницу и подтвердите условия депозита', 409);
+        }
+      }
       interface Slot { zoneId: string; zone: (typeof zones)[number]; seatId?: string; tableId?: string }
       const slots: Slot[] = planCartUnits(items, zoneById).map(unit => ({
         zoneId: unit.zoneId,
@@ -412,6 +420,13 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
         const tables = await tx.zoneTable.findMany({ where: { id: { in: tableIds } } });
         if (tables.length !== tableIds.length) {
           throw new AppError(ErrorCodes.TABLE_NOT_FOUND, 'One or more tables not found', 404);
+        }
+        for (const table of tables) {
+          const selected = slots.filter(s => s.tableId === table.id);
+          if (selected.some(s => s.zoneId !== table.zoneId) ||
+              (selected[0].zone.depositMode === 'WHOLE' && selected.length !== table.chairCount)) {
+            throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Выберите все места за столом в одной зоне', 409);
+          }
         }
         for (const tableId of tableIds) {
           await tx.$queryRaw`SELECT id FROM "ZoneTable" WHERE id = ${tableId} FOR UPDATE`;
@@ -488,6 +503,10 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
           venueId,
           zoneId: slot.zoneId,
           zoneName: slot.zone.name,
+          depositAcceptedAt: slot.zone.depositMode === 'NONE' ? null : now,
+          depositInfo: slot.zone.depositMode === 'NONE' ? null :
+            ['Депозит в заведении', slot.zone.depositAmount, venue.currency,
+              slot.zone.depositMode === 'PERSON' ? 'на человека' : 'за весь стол', slot.zone.depositNote].join(' ').trim(),
           price: priced.price,
           listPrice: priced.listPrice,
           discountAmount: priced.discountAmount,

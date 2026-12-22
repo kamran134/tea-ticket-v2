@@ -40,7 +40,21 @@ zonesRouter.get('/', async (req, res) => {
 });
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
+const depositFields = {
+  depositMode: z.enum(['NONE', 'PERSON', 'TABLE', 'WHOLE']).optional(),
+  depositAmount: z.number().min(0).max(1000000).multipleOf(0.01).optional(),
+  depositNote: z.string().trim().max(300).optional(),
+};
+
+function checkDeposit(zone: { type?: string; depositMode?: string; depositAmount?: number }) {
+  if (!zone.depositMode || zone.depositMode === 'NONE') return;
+  if (!zone.depositAmount || (zone.depositMode !== 'PERSON' && zone.type !== 'TABLE')) {
+    throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Проверьте сумму депозита и тип зоны', 400);
+  }
+}
+
 const createZoneSchema = z.object({
+  ...depositFields,
   venueId: z.string().min(1),
   name: z.string().min(1).max(200),
   price: z.number().positive(),
@@ -65,6 +79,7 @@ zonesRouter.post('/', requireAuth, requirePermission('events.edit'), async (req,
   }
   try {
     await loadOwnedVenue(parsed.data.venueId, actorOf(req));
+    checkDeposit(parsed.data);
     const zone = await prisma.zone.create({ data: parsed.data });
     return res.status(201).json({ success: true, data: zone });
   } catch (err) {
@@ -74,6 +89,7 @@ zonesRouter.post('/', requireAuth, requirePermission('events.edit'), async (req,
 });
 
 const updateZoneSchema = z.object({
+  ...depositFields,
   name: z.string().min(1).max(200).optional(),
   price: z.number().positive().optional(),
   capacity: z.number().int().positive().optional(),
@@ -107,6 +123,7 @@ zonesRouter.put('/:id', requireAuth, requirePermission('events.edit'), async (re
         throw new AppError(ErrorCodes.ZONE_NOT_FOUND, 'Zone not found', 404);
       }
 
+      checkDeposit({ ...existing, ...parsed.data });
       const nextChairs = parsed.data.tableChairs !== undefined
         ? parsed.data.tableChairs
         : existing.tableChairs;

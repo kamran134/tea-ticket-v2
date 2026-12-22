@@ -43,20 +43,21 @@ interface Props {
   /** Tickets already booked or sold: the count cannot go below it. */
   sold?: number;
   compact?: boolean;
+  hideToggle?: boolean;
 }
 
 /**
  * "No seat selection" checkbox for the event form. When ticked, the event page shows a
  * ticket counter instead of the seat map; the price and total count are set here.
  */
-export function GeneralAdmissionFields({ value, onChange, currency, sold = 0, compact = false }: Props) {
+export function GeneralAdmissionFields({ value, onChange, currency, sold = 0, compact = false, hideToggle }: Props) {
   const inputClass = compact
     ? 'border border-gray-300 rounded-lg px-2.5 py-1.5 text-sm w-full focus:outline-none focus:ring-1 focus:ring-brand/40'
     : 'w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand';
 
   return (
     <div className="space-y-2">
-      <label className="flex items-start gap-2 text-sm text-gray-700">
+      {!hideToggle && <label className="flex items-start gap-2 text-sm text-gray-700">
         <input
           type="checkbox"
           className="h-4 w-4 mt-0.5"
@@ -71,7 +72,7 @@ export function GeneralAdmissionFields({ value, onChange, currency, sold = 0, co
             </span>
           )}
         </span>
-      </label>
+      </label>}
       {value.enabled && (
         <div className="grid grid-cols-2 gap-2 pl-6">
           <label className="block">

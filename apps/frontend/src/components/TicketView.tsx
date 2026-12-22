@@ -472,6 +472,7 @@ export function TicketView() {
                     : ticket.tableNumber != null
                       ? `${ticket.zoneName} · ${t('register.tableLine', { number: ticket.tableNumber })}`
                       : ticket.zoneName}
+                {ticket.depositInfo && <span className="block">{ticket.depositInfo}</span>}
               </p>
               <span data-testid="ticket-number" className="sr-only">{ticket.groupId ?? ticket.id}</span>
             </div>
@@ -719,6 +720,7 @@ export function TicketView() {
                         : m.seatNumber != null
                           ? `${m.zoneName} · ${t('register.seatLine', { number: m.seatNumber })}`
                           : m.zoneName}
+                      {m.depositInfo && <span className="block">{m.depositInfo}</span>}
                     </div>
                   </div>
                   <span

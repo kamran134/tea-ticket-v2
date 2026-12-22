@@ -114,6 +114,7 @@ const placeFieldSchema = z
   .transform(v => (v == null ? v : v.trim() || null));
 
 const createVenueSchema = z.object({
+  active: z.boolean().optional(),
   name: z.string().min(1).max(200),
   // Required unless the event is announced as SOON (no date yet).
   date: z.string().datetime().optional(),
@@ -152,6 +153,7 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
       const created = await tx.venue.create({
         data: {
           name: parsed.data.name,
+          active: parsed.data.active ?? true,
           date,
           soon: parsed.data.soon === true,
           salesDisabled: parsed.data.salesDisabled === true,
