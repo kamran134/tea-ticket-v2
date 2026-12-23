@@ -120,18 +120,15 @@ export function VenueGridMap({
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [occupiedNotice, setOccupiedNotice] = useState(false);
-  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
-  const [mobileInspect, setMobileInspect] = useState<string | null>(null);
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; bottom: number } | null>(null);
   useEffect(() => {
     setTip(null);
-    setMobileInspect(null);
   }, [zoom]);
   useEffect(() => {
-    if (!tip && !mobileInspect) return;
+    if (!tip) return;
     let timer = window.setTimeout(clearInspection, 10000);
     function clearInspection() {
       setTip(null);
-      setMobileInspect(null);
     }
     function restart() {
       window.clearTimeout(timer);
@@ -148,7 +145,7 @@ export function VenueGridMap({
       window.removeEventListener('keydown', restart);
       window.removeEventListener('wheel', restart);
     };
-  }, [tip, mobileInspect]);
+  }, [tip]);
 
   const occupiedCb = useRef(onOccupiedSeatIds);
   occupiedCb.current = onOccupiedSeatIds;
@@ -239,12 +236,10 @@ export function VenueGridMap({
   const inspect = useCallback((el: HTMLElement, open: boolean, text: string) => {
     if (!open) {
       setTip(null);
-      setMobileInspect(null);
       return;
     }
     const rect = el.getBoundingClientRect();
-    setTip({ text, x: rect.left + rect.width / 2, y: rect.top });
-    setMobileInspect(text);
+    setTip({ text, x: rect.left + rect.width / 2, y: rect.top, bottom: rect.bottom });
   }, []);
 
   const seatStatus = (seat: Seat): SeatVisualStatus => {
@@ -372,8 +367,10 @@ export function VenueGridMap({
       cellSize={48}
       zoom={zoom}
       tone="dark"
-      onMouseLeave={() => setTip(null)}
-      onScroll={() => { setTip(null); setMobileInspect(null); }}
+      onMouseLeave={() => {
+        if (window.matchMedia('(hover: hover)').matches) setTip(null);
+      }}
+      onScroll={() => setTip(null)}
       onDoubleClick={event => {
         if (!window.matchMedia('(max-width: 767px)').matches) return;
         if ((event.target as HTMLElement).closest('button, [data-map-action]')) return;
@@ -616,7 +613,6 @@ export function VenueGridMap({
                 price: formatPrice(zone.price, currency),
                 occupied: status === 'occupied' ? ` · ${t('gridMap.occupied')}` : '',
               });
-              const hit = Math.max(marker.width, marker.height);
               return (
                 <SeatMarker
                   key={seat.id}
@@ -629,8 +625,8 @@ export function VenueGridMap({
                   style={{
                     left: `${(marker.x / footprint.cols) * 100}%`,
                     top: `${(marker.y / footprint.rows) * 100}%`,
-                    width: `max(var(--chair-min-size, 40px), ${(hit / footprint.cols) * 100}%)`,
-                    height: `max(var(--chair-min-size, 40px), ${(hit / footprint.rows) * 100}%)`,
+                    width: `${(marker.width / footprint.cols) * 110}%`,
+                    height: `${(marker.height / footprint.rows) * 110}%`,
                   }}
                   ariaLabel={t('gridMap.tableSeatAria', {
                     zone: zone.name,
@@ -824,12 +820,6 @@ export function VenueGridMap({
         </div>
 
         <div className="seat-map-aside md:hidden shrink-0 border-t px-4 py-3 space-y-2">
-          {mobileInspect && (
-            <div className="rounded-lg p-2 flex items-start gap-2 text-xs bg-[var(--map-bg)]">
-              <p className="flex-1">{mobileInspect}</p>
-              <button type="button" aria-label={t('common.close')} onClick={() => { setTip(null); setMobileInspect(null); }}>✕</button>
-            </div>
-          )}
           {selectionItems.length > 0 && (
             <details>
               <summary className="text-sm cursor-pointer">{t('gridMap.yourSelection')} · {countLabel}</summary>
@@ -855,7 +845,7 @@ export function VenueGridMap({
         </div>
       </div>
 
-      {tip && <SeatTooltip text={tip.text} x={tip.x} y={tip.y} />}
+      {tip && <SeatTooltip text={tip.text} x={tip.x} y={tip.y} bottom={tip.bottom} />}
 
       {confirmingCancel && (
         <div className="relative z-[80]">

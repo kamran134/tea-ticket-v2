@@ -64,8 +64,12 @@ function SeatMarkerInner({
       data-seat-status={status}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
-      onMouseEnter={e => inspect(e.currentTarget, true)}
-      onMouseLeave={e => inspect(e.currentTarget, false)}
+      onMouseEnter={e => {
+        if (window.matchMedia('(hover: hover)').matches) inspect(e.currentTarget, true);
+      }}
+      onMouseLeave={e => {
+        if (window.matchMedia('(hover: hover)').matches) inspect(e.currentTarget, false);
+      }}
       onFocus={e => inspect(e.currentTarget, true)}
       onBlur={e => inspect(e.currentTarget, false)}
       className={`seat-marker seat-marker--${placement} ${shape === 'rect' ? 'seat-marker--rect' : ''}`}
