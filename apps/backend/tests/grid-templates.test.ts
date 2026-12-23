@@ -42,7 +42,8 @@ describe('Grid templates', () => {
       zones: [
         { slotId: 'slot-seated', name: 'Seats', color: '#059669', type: 'SEATED', price: 25 },
         { slotId: 'slot-general', name: 'Standing', color: '#2563eb', type: 'GENERAL', capacity: 20, price: 15 },
-        { slotId: 'slot-table', name: 'Tables', color: '#d97706', type: 'TABLE', tableChairs: 8, tableShape: 'ROUND', price: 40 },
+        { slotId: 'slot-table', name: 'Tables', color: '#d97706', type: 'TABLE', tableChairs: 8, tableShape: 'ROUND', price: 40,
+          furniture: [{ row: 2, col: 0, shape: 'RECT', turn: 2, slots: [2, 8, 10, 11] }] },
       ],
     };
 
@@ -63,6 +64,7 @@ describe('Grid templates', () => {
     expect(tableSlot.type).toBe('TABLE');
     expect(tableSlot.tableChairs).toBe(8);
     expect(tableSlot.tableShape).toBe('ROUND');
+    expect(tableSlot.furniture).toEqual(payload.zones[2].furniture);
     expect(tableSlot.price).toBe(40);
     const seatedSlot = loaded.body.data.zones.find((z: { slotId: string }) => z.slotId === 'slot-seated');
     expect(seatedSlot.price).toBe(25);

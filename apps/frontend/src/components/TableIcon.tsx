@@ -1,6 +1,6 @@
 import { useId } from 'react';
-import type { TableShape } from '../types';
-import { tableChairLayout } from './tableChairLayout';
+import type { Furniture, TableShape } from '../types';
+import { oriented, furnitureMarkers, tableChairLayout } from './tableChairLayout';
 
 export interface Footprint {
   rows: number;
@@ -47,6 +47,7 @@ interface ShapeProps {
   cols: number;
   chairs: number;
   label?: string;
+  angle?: number;
   muted?: boolean;
   chairStates?: ChairVisualState[];
   showChairs: boolean;
@@ -55,9 +56,9 @@ interface ShapeProps {
 }
 
 function ChairMarks({
-  shape, chairs, rows, cols, muted, chairStates,
-}: ShapeProps & { shape: TableShape }) {
-  const markers = tableChairLayout(shape, chairs, { rows, cols });
+  shape, chairs, rows, cols, muted, chairStates, config,
+}: ShapeProps & { shape: TableShape; config?: Furniture }) {
+  const markers = config ? furnitureMarkers(config, { rows, cols }) : tableChairLayout(shape, chairs, { rows, cols });
   return (
     <>
       {markers.map(marker => {
@@ -104,7 +105,7 @@ function RoundShape({ rows, cols, chairs, label, showChairs, fill, stroke, ...re
       <circle cx={cx} cy={cy} r={tableR} fill={fill} stroke={stroke} strokeWidth={0.05} />
       <circle cx={cx} cy={cy} r={tableR * 0.62} fill="none" stroke={stroke} strokeWidth={0.02} opacity={0.35} />
       {label && (
-        <text x={cx} y={cy + tableR * 0.32} fontSize={tableR * 0.72} textAnchor="middle" fill={stroke} fontWeight={700}>
+        <text style={{ transformBox: 'fill-box', transformOrigin: 'center', transform: `rotate(${rest.angle ?? 0}deg)` }} x={cx} y={cy + tableR * 0.32} fontSize={tableR * 0.72} textAnchor="middle" fill={stroke} fontWeight={700}>
           {label}
         </text>
       )}
@@ -123,7 +124,7 @@ function RectShape({ rows, cols, chairs, label, showChairs, fill, stroke, ...res
       <rect x={tableX} y={tableY} width={tableW} height={tableH} rx={0.16} fill={fill} stroke={stroke} strokeWidth={0.05} />
       <rect x={tableX + tableW * 0.08} y={tableY + tableH * 0.12} width={tableW * 0.84} height={tableH * 0.76} rx={0.1} fill="none" stroke={stroke} strokeWidth={0.02} opacity={0.3} />
       {label && (
-        <text x={cols / 2} y={rows / 2 + 0.15} fontSize={0.46} textAnchor="middle" fill={stroke} fontWeight={700}>
+        <text style={{ transformBox: 'fill-box', transformOrigin: 'center', transform: `rotate(${rest.angle ?? 0}deg)` }} x={cols / 2} y={rows / 2 + 0.15} fontSize={0.46} textAnchor="middle" fill={stroke} fontWeight={700}>
           {label}
         </text>
       )}
@@ -144,7 +145,7 @@ function SofaShape({ rows, cols, chairs, label, muted, showChairs, fill, stroke,
       {showChairs && <ChairMarks shape="SOFA" rows={rows} cols={cols} chairs={chairs} label={label} muted={muted} showChairs fill={fill} stroke={stroke} {...rest} />}
       <rect x={tableX} y={tableY} width={tableSize} height={tableSize} rx={tableSize * 0.2} fill={fill} stroke={stroke} strokeWidth={0.05} />
       {label && (
-        <text x={cols / 2} y={tableY + tableSize / 2 + 0.15} fontSize={0.35} textAnchor="middle" fill={stroke} fontWeight={700}>
+        <text style={{ transformBox: 'fill-box', transformOrigin: 'center', transform: `rotate(${rest.angle ?? 0}deg)` }} x={cols / 2} y={tableY + tableSize / 2 + 0.15} fontSize={0.35} textAnchor="middle" fill={stroke} fontWeight={700}>
           {label}
         </text>
       )}
@@ -153,6 +154,7 @@ function SofaShape({ rows, cols, chairs, label, muted, showChairs, fill, stroke,
 }
 
 interface TableIconProps {
+  config?: Furniture;
   shape: TableShape;
   chairs: number;
   footprint: Footprint;
@@ -164,14 +166,14 @@ interface TableIconProps {
 }
 
 export function TableIcon({
-  shape, chairs, footprint, label, muted, chairStates, showChairs = true,
+  config, shape, chairs, footprint, label, muted, chairStates, showChairs = true,
 }: TableIconProps) {
   const { rows, cols } = footprint;
   const uid = useId();
   const fill = muted ? PALETTE.mutedFill : `url(#${uid}-table)`;
   const stroke = muted ? PALETTE.mutedStroke : PALETTE.table.stroke;
   const shapeProps: ShapeProps = {
-    rows, cols, chairs, label, muted, chairStates, showChairs, fill, stroke,
+    angle: -90 * (config?.turn ?? 0), ...oriented(footprint, config?.turn ?? 0), chairs, label, muted, chairStates, showChairs: !config && showChairs, fill, stroke,
   };
 
   return (
@@ -183,7 +185,10 @@ export function TableIcon({
           <stop offset="100%" stopColor="#b07d42" />
         </radialGradient>
       </defs>
+      <g transform={`translate(${cols/2} ${rows/2}) rotate(${(config?.turn ?? 0)*90}) translate(${-shapeProps.cols/2} ${-shapeProps.rows/2})`}>
       {shape === 'SOFA' ? <SofaShape {...shapeProps} /> : shape === 'RECT' ? <RectShape {...shapeProps} /> : <RoundShape {...shapeProps} />}
+      </g>
+      {config && showChairs && <ChairMarks {...shapeProps} rows={rows} cols={cols} shape={shape} config={config} />}
     </svg>
   );
 }

@@ -1,3 +1,4 @@
+import { furnitureSchema } from '../services/furniture';
 import { Router } from 'express';
 import { requireAuth, requirePermission } from '../middleware/auth';
 import { isNonZoneCell } from '../services/gridCells';
@@ -7,6 +8,7 @@ import { z } from 'zod';
 export const gridTemplatesRouter = Router();
 
 const templateZoneSchema = z.object({
+  furniture: z.array(furnitureSchema).max(5000).optional(),
   slotId: z.string().min(1),
   name: z.string().min(1).max(200),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),

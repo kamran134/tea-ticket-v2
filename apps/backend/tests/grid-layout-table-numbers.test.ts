@@ -146,3 +146,32 @@ describe('manual table numbers', () => {
     expect(tables.map(t => t.number)).toEqual([12, 13]);
   });
 });
+
+it('keeps custom chairs and shapes in one zone across saves', async () => {
+  const { venueId, zoneId } = await seedVenueWithZone(prisma);
+  await prisma.zone.update({ where: { id: zoneId }, data: { type: 'TABLE', tableChairs: 4, tableShape: 'ROUND' } });
+  const furniture = [
+    { row: 0, col: 0, shape: 'SOFA', turn: 1, slots: [1, 4] },
+    { row: 0, col: 5, shape: 'RECT', turn: 0, slots: [0, 3, 5, 10, 11] },
+  ];
+  const layout = paint(zoneId, furniture);
+  const save = (items: typeof furniture) => request(app).put(`/api/venues/${venueId}/grid-layout`)
+    .set('Authorization', `Bearer ${adminToken}`).send({ ...layout, furniture: items });
+  expect((await save(furniture)).status).toBe(200);
+  const tables = await prisma.zoneTable.findMany({ where: { zoneId }, orderBy: { col: 'asc' } });
+  expect(tables.map(t => [t.shape, t.chairCount])).toEqual([['SOFA', 2], ['RECT', 5]]);
+  expect(await prisma.seat.count({ where: { tableId: tables[1].id } })).toBe(5);
+  expect((await save([{ ...furniture[0], slots: [1, 1] }])).status).toBe(400);
+  expect((await save([{ ...furniture[0], col: 2 }])).status).toBe(400);
+  const saved = await save(furniture);
+  expect(saved.body.data.venue.gridLayout.furniture).toEqual(furniture);
+  expect(saved.body.data.zones.find((z: { id: string }) => z.id === zoneId).capacity).toBe(7);
+  expect(await prisma.seat.count({ where: { tableId: tables[0].id } })).toBe(2);
+  await request(app).post('/api/tickets/register').send({
+    name: 'Buyer', phone: '+994501234567', email: 'buyer@example.com', venueId,
+    items: [{ zoneId, tableId: tables[0].id, quantity: 1 }],
+  }).expect(201);
+  expect((await save([{ ...furniture[0], slots: [4, 1] }, furniture[1]])).status).toBe(409);
+  expect((await save([furniture[0], { ...furniture[1], slots: [0, 3, 5] }])).status).toBe(200);
+  expect(await prisma.seat.count({ where: { tableId: tables[1].id } })).toBe(3);
+});

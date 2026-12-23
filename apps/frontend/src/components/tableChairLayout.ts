@@ -1,4 +1,4 @@
-import type { TableShape } from '../types';
+import type { Furniture, TableShape } from '../types';
 
 export interface Footprint {
   rows: number;
@@ -81,4 +81,47 @@ function sofaChairs(chairs: number, { rows, cols }: Footprint): ChairMarker[] {
     height: benchH * 0.72,
     shape: 'rect' as const,
   }));
+}
+
+// Slots are fixed so adding a chair never moves its neighbours.
+export function preset(shape: TableShape, count: number, turn = 0): Furniture {
+  const n = Math.min(shape === 'SOFA' ? 8 : 12, Math.max(1, count));
+  const slots = Array.from({ length: n }, (_, i) => {
+    if (shape === 'ROUND') return Math.round(i * 12 / n);
+    if (shape === 'SOFA') return Math.floor((i + 0.5) * 8 / n);
+    if (i >= 10) return i;
+    const top = Math.ceil(Math.min(n, 10) / 2);
+    const bottom = Math.min(n, 10) - top;
+    return i < top ? Math.floor((i + 0.5) * 5 / top)
+      : 5 + Math.floor((i - top + 0.5) * 5 / bottom);
+  });
+  return { shape, turn, slots };
+}
+
+export function oriented(size: Footprint, turn: number): Footprint {
+  return turn % 2 ? { rows: size.cols, cols: size.rows } : size;
+}
+
+export function furnitureMarkers(config: Furniture, footprint: Footprint): ChairMarker[] {
+  const { shape, slots, turn } = config;
+  const size = oriented(footprint, turn);
+  const { rows, cols } = size;
+  const positions = tableChairLayout(shape, shape === 'SOFA' ? 8 : shape === 'RECT' ? 10 : 12, size);
+  if (shape === 'RECT') {
+    for (const x of [cols * 0.08, cols * 0.92]) {
+      positions.push({ ...positions[0], x, y: rows / 2 });
+    }
+  }
+  return slots.map((slot, index) => {
+    const marker = { ...positions[slot], index };
+    if (shape === 'ROUND') marker.width = marker.height = Math.min(rows, cols) * 0.16;
+    let height = rows;
+    let width = cols;
+    for (let i = 0; i < turn; i++) {
+      [marker.x, marker.y] = [height - marker.y, marker.x];
+      [marker.width, marker.height] = [marker.height, marker.width];
+      [height, width] = [width, height];
+    }
+    return marker;
+  });
 }

@@ -42,6 +42,7 @@ import { RefundDialog } from './admin/RefundDialog';
 import { CheckinPassesDialog } from './admin/CheckinPassesDialog';
 import { PaymentIssuesPanel } from './admin/PaymentIssuesPanel';
 import { PickerInput } from './PickerInput';
+import { eventTiming, nearestVenueId } from '../lib/eventTiming';
 
 type PendingConfirm = {
   title: string;
@@ -80,18 +81,6 @@ const PURCHASE_TIME_FORMAT = new Intl.DateTimeFormat('ru-RU', {
 
 function formatPurchaseTime(iso: string): string {
   return PURCHASE_TIME_FORMAT.format(new Date(iso));
-}
-
-/** The next dated event that has not started yet; '' when there is none. */
-function nearestUpcomingVenueId(venues: Venue[]): string {
-  const now = Date.now();
-  let best: { id: string; time: number } | null = null;
-  for (const venue of venues) {
-    if (!venue.date) continue;
-    const time = new Date(venue.date).getTime();
-    if (time >= now && (!best || time < best.time)) best = { id: venue.id, time };
-  }
-  return best?.id ?? '';
 }
 
 const TICKET_FILTERS: { value: TicketFilter; label: string }[] = [
@@ -420,7 +409,7 @@ export function ManagePanel() {
     api.getVenues({ all: true }).then(list => {
       setVenues(list);
       // Preselect the nearest event once; a choice the admin already made wins.
-      setFilterVenueId(current => current || nearestUpcomingVenueId(list));
+      setFilterVenueId(current => current || nearestVenueId(list));
     });
   }, [authenticated]);
 
@@ -873,7 +862,12 @@ export function ManagePanel() {
           {visibleTabs.map(t => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                if (t.id === 'tickets' && tab !== 'tickets') {
+                  setFilterVenueId(nearestVenueId(venues));
+                }
+                setTab(t.id);
+              }}
               className={`px-4 py-3 text-left rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 tab === t.id
                   ? 'bg-[#ffca79] text-[#21192e]'
@@ -1013,7 +1007,7 @@ export function ManagePanel() {
 
             <div className="space-y-3">
               {venues.filter(v => [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => (
-                <div key={v.id} className="bg-white rounded-xl shadow-sm p-4">
+                <div key={v.id} className={`admin-event-card admin-event-card--${eventTiming(v)} rounded-xl shadow-sm p-4`}>
                   <div className="flex justify-between items-start gap-3">
                     <div className="flex gap-3 min-w-0">
                       {effectivePosterSrc(v) ? (

@@ -5,7 +5,7 @@ import type { PromoQuote, Venue, Zone, Seat, ZoneTable } from '../types';
 import { PromoCodeField } from './PromoCodeField';
 import { formatPrice } from '../types';
 import { TableIcon, type Footprint } from './TableIcon';
-import { tableChairLayout } from './tableChairLayout';
+import { furnitureMarkers, tableChairLayout } from './tableChairLayout';
 import { sameZoneNeighbor, connectedComponents, boxToGridArea, footprintToGridArea, cellToGridArea } from './grid/gridGeometry';
 import { GridCanvas } from './grid/GridCanvas';
 import { zoneColor } from './grid/zoneColors';
@@ -607,7 +607,8 @@ export function VenueGridMap({
         const remaining = seats.filter(s => !s.occupied && !selectedSet.has(s.id)).length;
         const isFull = remaining <= 0 && inCartAtTable === 0;
         const footprint: Footprint = { rows: table.rows!, cols: table.cols! };
-        const markers = tableChairLayout(table.shape, seats.length || table.chairCount, footprint);
+        const config = layout.furniture?.find(t => t.row === table.row && t.col === table.col);
+        const markers = config && config.slots.length === seats.length ? furnitureMarkers(config, footprint) : tableChairLayout(table.shape, seats.length || table.chairCount, footprint);
         return (
           <div
             key={table.id}
@@ -616,6 +617,7 @@ export function VenueGridMap({
           >
             <div className="pointer-events-none w-full h-full">
               <TableIcon
+                config={config}
                 shape={table.shape}
                 chairs={seats.length || table.chairCount}
                 footprint={footprint}
@@ -682,8 +684,8 @@ export function VenueGridMap({
               onClick={() => onTableOpen(zone, table)}
               className="map-table-open absolute z-[5] pointer-events-auto rounded-full bg-transparent"
               style={{
-                left: '32%',
-                top: table.shape === 'SOFA' ? '55%' : '32%',
+                left: table.shape === 'SOFA' ? ['32%', '9%', '32%', '55%'][config?.turn ?? 0] : '32%',
+                top: table.shape === 'SOFA' ? ['55%', '32%', '9%', '32%'][config?.turn ?? 0] : '32%',
                 width: '36%',
                 height: '36%',
               }}

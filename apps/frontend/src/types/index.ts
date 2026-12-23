@@ -6,7 +6,16 @@ export { formatPrice } from '../i18n/format';
 
 export type GridCellState = 'empty' | 'blocked' | 'stage' | string;
 
+export interface Furniture {
+  shape: TableShape;
+  turn: number;
+  slots: number[];
+}
+
+export type PlacedFurniture = Furniture & { row: number; col: number };
+
 export interface GridLayout {
+  furniture?: PlacedFurniture[];
   rowNumbering?: boolean;
   rows: number;
   cols: number;
@@ -14,6 +23,7 @@ export interface GridLayout {
 }
 
 export interface GridTemplateZoneSlot {
+  furniture?: PlacedFurniture[];
   slotId: string;
   name: string;
   color: string | null;

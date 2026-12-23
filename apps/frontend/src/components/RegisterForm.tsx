@@ -486,16 +486,13 @@ export function RegisterForm({ slug }: Props) {
                 <button
                   type="button"
                   onClick={openGridMap}
-                  className={[
-                    'w-full flex justify-between items-center rounded-xl border-2 px-4 py-3 text-left transition-colors',
-                    gridCartCount > 0 ? 'border-brand bg-brand/10' : 'border-gray-200 bg-gray-50 hover:border-brand',
-                  ].join(' ')}
+                  className="w-full flex justify-between items-center rounded-xl bg-brand hover:bg-brand-hover active:scale-[0.99] px-4 py-3 text-left text-neutral-950 font-semibold shadow-md transition"
                 >
-                  <span className="font-medium text-gray-800">
+                  <span>
                     {gridCartCount > 0 ? t('register.changeSeats') : t('register.chooseSeats')}
                   </span>
                   {gridCartCount > 0 && (
-                    <span className="text-brand font-semibold text-sm shrink-0">× {gridCartCount}</span>
+                    <span className="font-semibold text-sm shrink-0">× {gridCartCount}</span>
                   )}
                 </button>
               </div>
@@ -885,6 +882,8 @@ export function RegisterForm({ slug }: Props) {
 
       {quantityModalTable && (
         <TableSeatPicker
+          config={venue.gridLayout?.furniture?.find(t =>
+            t.row === quantityModalTable.table.row && t.col === quantityModalTable.table.col)}
           zoneName={quantityModalTable.zone.name + depositDescription(quantityModalTable.zone)}
           table={quantityModalTable.table}
           seats={quantityModalTable.table.seats ?? []}

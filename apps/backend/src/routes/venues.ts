@@ -1,3 +1,4 @@
+import { furnitureSchema, type Furniture } from '../services/furniture';
 import { seatRows } from '../services/seatRows';
 import { Router } from 'express';
 import { Prisma, TicketStatus } from '@prisma/client';
@@ -310,6 +311,7 @@ venuesRouter.delete('/:id', requireAuth, requirePermission('events.delete'), asy
 
 // PUT /api/venues/:id/grid-layout
 const gridLayoutSchema = z.object({
+  furniture: z.array(furnitureSchema).max(5000).optional(),
   rows: z.number().int().min(1).max(100),
   cols: z.number().int().min(1).max(100),
   cells: z.array(z.array(z.string())),
@@ -379,7 +381,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
   // generator (ZoneConfigurator) never appear in any gridLayout and must be
   // left untouched here.
   const previouslyGridZoneIds = new Set<string>();
-  const previousLayout = existingVenue.gridLayout as { cells?: string[][]; rowNumbering?: boolean } | null;
+  const previousLayout = existingVenue.gridLayout as { cells?: string[][]; furniture?: Furniture[]; rowNumbering?: boolean } | null;
   if (previousLayout?.cells) {
     for (const row of previousLayout.cells) {
       for (const cell of row) {
@@ -401,6 +403,12 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
     if (zone?.type === 'TABLE') tableZoneIds.add(id);
   }
 
+  const anchor = (t: { row: number; col: number }) => `${t.row}-${t.col}`;
+  const previous = new Map(previousLayout?.furniture?.map(t => [anchor(t), t]));
+  const requested = parsed.data.furniture ?? [...previous.values()].filter(t =>
+    previousLayout?.cells?.[t.row]?.[t.col] === cells[t.row]?.[t.col]);
+  const configs = new Map(requested.map(t => [anchor(t), t]));
+  const furniture: Furniture[] = [];
   for (const id of tableZoneIds) {
     const zone = zoneById.get(id)!;
     if (!zone.tableChairs || !zone.tableShape) {
@@ -409,12 +417,20 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
         error: `Zone "${zone.name}" has no chairs-per-table/shape configured`,
       });
     }
-    if (findTableBlobs(cells, rows, cols, id) === null) {
+    const blobs = findTableBlobs(cells, rows, cols, id);
+    if (blobs === null) {
       return res.status(400).json({
         success: false,
         error: `Zone "${zone.name}": tables must be painted as solid rectangles`,
       });
     }
+    for (const blob of blobs) {
+      const config = configs.get(anchor(blob));
+      if (config) furniture.push(config);
+    }
+  }
+  if (parsed.data.furniture && furniture.length !== requested.length) {
+    return res.status(400).json({ success: false, error: 'Проверьте расположение столов на схеме' });
   }
 
   for (const entry of tableNumberInputs) {
@@ -498,7 +514,10 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
       for (const zoneId of tableZoneIds) {
         const zone = zoneById.get(zoneId)!;
         const chairCount = zone.tableChairs!;
-        const shape = zone.tableShape!;
+        const settings = (blob: { row: number; col: number }) => {
+          const config = configs.get(anchor(blob));
+          return { shape: config?.shape ?? zone.tableShape!, chairCount: config?.slots.length ?? chairCount };
+        };
         const desiredBlobs = findTableBlobs(cells, rows, cols, zoneId) ?? [];
         const desiredByAnchor = new Map(desiredBlobs.map(b => [`${b.row}-${b.col}`, b]));
 
@@ -519,20 +538,19 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
           );
         }
 
-        // Tables kept at the same anchor still need chairCount/shape (and the
-        // footprint, if the admin resized the painted area without moving its
-        // top-left corner) refreshed to the zone's current settings — these
-        // otherwise get copied onto ZoneTable only once, at creation, so an
-        // edit to the zone's table config would never reach tables already
-        // placed on the grid.
         const toKeep = gridTables.filter(t => desiredByAnchor.has(`${t.row}-${t.col}`));
-        const blockedShrink = toKeep.find(t => t.tickets.length > chairCount);
-        if (blockedShrink) {
-          throw new GridConflictError(
-            `Zone "${zone.name}": table at row ${blockedShrink.row! + 1}, col ${blockedShrink.col! + 1} ` +
-            `has ${blockedShrink.tickets.length} active ticket(s) and cannot be reduced to ${chairCount} chairs`,
-            ErrorCodes.TABLE_CAPACITY_EXCEEDED,
-          );
+        for (const t of toKeep) {
+          if (!t.tickets.length) continue;
+          const key = `${t.row}-${t.col}`;
+          const before = previous.get(key);
+          const after = configs.get(key);
+          if (t.tickets.length > (after?.slots.length ?? chairCount)) {
+            throw new GridConflictError('Недостаточно мест для действующих билетов', ErrorCodes.TABLE_CAPACITY_EXCEEDED);
+          }
+          if ((before || after) && (!before || !after || before.shape !== after.shape ||
+              before.turn !== after.turn || before.slots.some((slot, i) => after.slots[i] !== slot))) {
+            throw new GridConflictError(`Стол № ${t.number} уже забронирован. Нельзя менять существующие места.`);
+          }
         }
 
         if (toRemove.length > 0) {
@@ -559,6 +577,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
 
         for (const table of toKeep) {
           const blob = desiredByAnchor.get(`${table.row}-${table.col}`)!;
+          const { chairCount, shape } = settings(blob);
           if (
             table.chairCount !== chairCount || table.shape !== shape ||
             table.rows !== blob.rows || table.cols !== blob.cols
@@ -597,8 +616,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
             data: toAdd.map(b => ({
               zoneId,
               number: resolvedNumbers.get(`${b.row}-${b.col}`)!,
-              chairCount,
-              shape,
+              ...settings(b),
               row: b.row,
               col: b.col,
               rows: b.rows,
@@ -607,13 +625,13 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
           });
         }
 
-        await tx.zone.update({ where: { id: zoneId }, data: { capacity: desiredBlobs.length * chairCount } });
+        await tx.zone.update({ where: { id: zoneId }, data: { capacity: desiredBlobs.reduce((sum, b) => sum + settings(b).chairCount, 0) } });
         await syncSeatsForZoneTables(tx, zoneId, { renumber: toRenumber.length > 0 });
       }
 
       const venue = await tx.venue.update({
         where: { id: venueId },
-        data: { gridLayout: { rows, cols, cells, ...(rowNumbering && { rowNumbering }) } },
+        data: { gridLayout: { rows, cols, cells, ...(furniture.length && { furniture }), ...(rowNumbering && { rowNumbering }) } },
       });
       const updatedZones = await tx.zone.findMany({ where: { venueId }, orderBy: { sortOrder: 'asc' } });
 

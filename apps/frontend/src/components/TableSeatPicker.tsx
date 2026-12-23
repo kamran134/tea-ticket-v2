@@ -1,9 +1,12 @@
+import { TableIcon } from './TableIcon';
+import { furnitureMarkers } from './tableChairLayout';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Seat, ZoneTable } from '../types';
+import type { Furniture, Seat, ZoneTable } from '../types';
 import { formatPrice } from '../types';
 
 interface Props {
+  config?: Furniture;
   zoneName: string;
   table: ZoneTable;
   seats: Seat[];
@@ -15,7 +18,7 @@ interface Props {
 }
 
 export function TableSeatPicker({
-  zoneName, table, seats, selectedSeatIds, price, currency, onToggle, onClose,
+  config, zoneName, table, seats, selectedSeatIds, price, currency, onToggle, onClose,
 }: Props) {
   const { t } = useTranslation();
 
@@ -28,6 +31,8 @@ export function TableSeatPicker({
   }, [onClose]);
 
   const ordered = [...seats].sort((a, b) => a.number - b.number || a.posInSection - b.posInSection);
+  const size = { rows: table.rows ?? 1, cols: table.cols ?? 1 };
+  const markers = config && config.slots.length === ordered.length ? furnitureMarkers(config, size) : null;
   const selectedHere = ordered.filter(s => selectedSeatIds.includes(s.id)).length;
   const free = ordered.filter(s => !s.occupied).length;
 
@@ -37,7 +42,7 @@ export function TableSeatPicker({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm space-y-4 shadow-xl"
+        className="bg-white rounded-t-2xl sm:rounded-2xl max-h-[95dvh] overflow-auto p-5 w-full max-w-sm space-y-4 shadow-xl"
         onClick={e => e.stopPropagation()}
         data-testid={`table-picker-${table.id}`}
       >
@@ -60,8 +65,11 @@ export function TableSeatPicker({
         {ordered.length === 0 ? (
           <p className="text-sm text-gray-400 text-center py-4">{t('seatPicker.notConfigured')}</p>
         ) : (
-          <div className="grid grid-cols-4 gap-2">
-            {ordered.map(seat => {
+          <div className={markers ? 'relative mx-auto' : 'grid grid-cols-4 gap-2'}
+            style={markers ? { aspectRatio: size.cols / size.rows, width: `min(95%, ${300 * size.cols / size.rows}px)` } : undefined}>
+            {markers && <TableIcon shape={table.shape} config={config} footprint={size} chairs={ordered.length} showChairs={false} />}
+            {ordered.map((seat, index) => {
+              const marker = markers?.[index];
               const isSelected = selectedSeatIds.includes(seat.id);
               const isOccupied = seat.occupied;
               return (
@@ -80,8 +88,10 @@ export function TableSeatPicker({
                     price: formatPrice(price, currency),
                     occupied: isOccupied ? ` · ${t('gridMap.occupied')}` : '',
                   })}
+                  style={marker ? { left: marker.x / size.cols * 100 + '%', top: marker.y / size.rows * 100 + '%' } : undefined}
                   className={[
-                    'min-h-[44px] rounded-xl text-sm font-bold border-2 transition-colors',
+                    marker ? 'absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full' : 'min-h-[44px] rounded-xl',
+                    'text-sm font-bold border-2 transition-colors',
                     isSelected
                       ? 'bg-brand border-brand text-neutral-950'
                       : isOccupied

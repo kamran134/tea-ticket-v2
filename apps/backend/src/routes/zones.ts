@@ -139,6 +139,11 @@ zonesRouter.put('/:id', requireAuth, requirePermission('events.edit'), async (re
         if (!nextChairs || !nextShape) {
           throw new AppError(ErrorCodes.VALIDATION_ERROR, 'tableChairs and tableShape are required for TABLE zones', 400);
         }
+        const venue = await tx.venue.findUnique({ where: { id: existing.venueId }, select: { gridLayout: true } });
+        const layout = venue?.gridLayout as { cells: string[][]; furniture?: { row: number; col: number }[] } | null;
+        if (layout?.furniture?.some(t => layout.cells[t.row]?.[t.col] === existing.id)) {
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Измените каждый стол отдельно на схеме', 409);
+        }
         const tables = await tx.zoneTable.findMany({
           where: { zoneId: existing.id },
           include: {

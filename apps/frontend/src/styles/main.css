@@ -398,6 +398,36 @@
   background-color: #27272a;
 }
 
+.app-bg .admin-event-card--active {
+  background-color: #d0dfc9;
+  border: 1px solid #9db995;
+}
+
+.app-bg .admin-event-card--upcoming {
+  background-color: #e8dfb9;
+  border: 1px solid #c7b77c;
+}
+
+.app-bg .admin-event-card--past {
+  background-color: #e8ceca;
+  border: 1px solid #c49c97;
+}
+
+.dark .app-bg .admin-event-card--active {
+  background-color: #26372e;
+  border-color: #45634e;
+}
+
+.dark .app-bg .admin-event-card--upcoming {
+  background-color: #393424;
+  border-color: #655936;
+}
+
+.dark .app-bg .admin-event-card--past {
+  background-color: #39292b;
+  border-color: #654447;
+}
+
 .dark .app-bg .bg-gray-50 {
   background-color: #18181b;
 }
