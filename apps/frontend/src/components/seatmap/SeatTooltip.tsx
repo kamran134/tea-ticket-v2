@@ -44,6 +44,6 @@ export function SeatTooltip({ text, x, y, bottom }: Props) {
             : { top: -5, borderTopWidth: 1, borderLeftWidth: 1 }),
         }} />
     </div>,
-    document.body,
+    document.querySelector('dialog[data-gift-dialog][open]') ?? document.body,
   );
 }

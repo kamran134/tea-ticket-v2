@@ -365,8 +365,9 @@ export const api = {
     guestNames?: string[];
     promoCode?: string;
     deposits?: Record<string, string>;
-  }): Promise<RegisterResult> {
-    return request('/api/tickets/register', {
+  }, giftId?: string): Promise<RegisterResult> {
+    return request(giftId ? '/api/tickets/gift/' + encodeURIComponent(giftId) + '/register' : '/api/tickets/register', {
+      headers: giftId ? authHeaders() : {},
       method: 'POST',
       body: JSON.stringify(payload),
     });

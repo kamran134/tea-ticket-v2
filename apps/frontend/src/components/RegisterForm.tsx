@@ -3,8 +3,8 @@ import { DepositDialog, depositTerms, useDepositDescription } from './Deposits';
 import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
-import 'react-phone-number-input/style.css';
+import { BuyerFields, validBuyer } from './BuyerFields';
+import { Fragment } from 'react';
 import { translateApiError } from '../i18n/apiErrors';
 import { formatEventDay } from '../i18n/format';
 import { api } from '../services/api';
@@ -34,10 +34,12 @@ import { EventPoster } from './EventPoster';
 import { SupportContact } from './SupportContact';
 import { AdmissionCounter } from './AdmissionCounter';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 
 interface Props {
   slug: string;
+  gift?: { id: string; quantity: number; name: string; phone: string; email: string };
+  onBooked?: (ticketId: string) => void;
 }
 
 
@@ -45,16 +47,17 @@ function isPastEvent(venue: Venue): boolean {
   return venue.date !== null && new Date(venue.date).getTime() < Date.now();
 }
 
-export function RegisterForm({ slug }: Props) {
+export function RegisterForm({ slug, gift, onBooked }: Props) {
+  const Layout = gift ? Fragment : PublicLayout;
   const depositDescription = useDepositDescription();
   const { t, i18n } = useTranslation();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [venueNotFound, setVenueNotFound] = useState(false);
   const [zones, setZones] = useState<Zone[]>([]);
   const [zonesLoaded, setZonesLoaded] = useState(false);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState<string | undefined>();
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState(gift?.name ?? '');
+  const [phone, setPhone] = useState<string | undefined>(gift?.phone.startsWith('+') ? gift.phone : gift?.phone ? '+' + gift.phone.replace(/\D/g, '') : undefined);
+  const [email, setEmail] = useState(gift?.email ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -83,6 +86,7 @@ export function RegisterForm({ slug }: Props) {
 
   // Matches the server-rendered <title> (backend services/seo) once the event is known.
   useEffect(() => {
+    if (gift) return;
     document.title = venue
       ? t(isPastEvent(venue) ? 'titles.eventPast' : 'titles.event', {
           name: venue.name,
@@ -98,7 +102,7 @@ export function RegisterForm({ slug }: Props) {
   }, [slug]);
 
   useEffect(() => {
-    if (venue && !isPastEvent(venue)) trackViewContent(venue.slug);
+    if (!gift && venue && !isPastEvent(venue)) trackViewContent(venue.slug);
   }, [venue]);
 
   useEffect(() => {
@@ -155,11 +159,11 @@ export function RegisterForm({ slug }: Props) {
   // The general-admission counter starts at one ticket, so that is not yet an AddToCart:
   // it is reported on the first change of the counter or at checkout.
   useEffect(() => {
-    if (venue && cartCount > 0 && !venue.generalAdmission) trackAddToCart(venue.slug);
+    if (!gift && venue && cartCount > 0 && !venue.generalAdmission) trackAddToCart(venue.slug);
   }, [venue, cartCount]);
 
   const checkoutItems = useMemo(() => toCheckoutItems(cart), [cart]);
-  const payable = quote?.total ?? cartTotal;
+  const payable = gift ? 0 : quote?.total ?? cartTotal;
 
   const applyPromo = () => {
     const code = promoInput.trim();
@@ -224,6 +228,11 @@ export function RegisterForm({ slug }: Props) {
 
   const [depositOpen, setDepositOpen] = useState(false);
   const toggleSeat = (zone: Zone, seat: Seat, table?: ZoneTable) => {
+    if (gift && !cart.some(l => l.seatId === seat.id) &&
+      cartCount + (table && zone.depositMode === 'WHOLE' ? table.chairCount : 1) > gift.quantity) {
+      setError('Превышено количество мест по сертификату');
+      return;
+    }
     if (table && zone.depositMode === 'WHOLE') {
       const chairs = table.seats ?? [];
       if (chairs.length !== table.chairCount || chairs.some(s => s.occupied)) {
@@ -242,6 +251,7 @@ export function RegisterForm({ slug }: Props) {
   };
 
   const setGeneralQuantity = (zone: Zone, quantity: number) => {
+    if (gift) quantity = Math.min(quantity, gift.quantity - cartCount + (cartQuantityByZone[zone.id] ?? 0));
     const key = `general:${zone.id}`;
     setCart(prev => {
       if (quantity <= 0) return prev.filter(l => l.key !== key);
@@ -252,6 +262,7 @@ export function RegisterForm({ slug }: Props) {
   };
 
   const adjustQuantity = (key: string, delta: number, max: number) => {
+    if (gift && delta > 0 && cartCount >= gift.quantity) return;
     setCart(prev => prev
       .map(l => (l.key === key ? { ...l, quantity: Math.min(max, l.quantity + delta) } : l))
       .filter(l => l.quantity > 0));
@@ -276,7 +287,7 @@ export function RegisterForm({ slug }: Props) {
   }, [admissionZone, admissionAvailable]);
 
   const changeAdmissionQuantity = (zone: Zone, quantity: number) => {
-    if (venue) trackAddToCart(venue.slug);
+    if (!gift && venue) trackAddToCart(venue.slug);
     setGeneralQuantity(zone, quantity);
   };
 
@@ -312,7 +323,8 @@ export function RegisterForm({ slug }: Props) {
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!venue || cart.length === 0) return;
-    if (!consent) {
+    if (gift && cartCount !== gift.quantity) return;
+    if (!gift && !consent) {
       setConsentMissing(true);
       return;
     }
@@ -320,7 +332,7 @@ export function RegisterForm({ slug }: Props) {
     if (e && Object.keys(deposits).length) { setDepositOpen(true); return; }
     setError('');
     setLoading(true);
-    if (venue.generalAdmission) trackAddToCart(venue.slug);
+    if (!gift && venue.generalAdmission) trackAddToCart(venue.slug);
     try {
       const items = toCheckoutItems(cart);
       if (items.some(i => i.seatIds?.length)) {
@@ -358,7 +370,8 @@ export function RegisterForm({ slug }: Props) {
         items,
         ...(guestNames.length > 0 && { guestNames }),
         ...(quote && appliedCode ? { promoCode: quote.code } : {}),
-      });
+      }, gift?.id);
+      if (gift) { onBooked?.(result.id); return; }
       trackInitiateCheckout({ slug: venue.slug, value: result.totalPrice, quantity: cartCount });
       window.location.href = `/ticket?id=${result.id}&new=1`;
     } catch (err: unknown) {
@@ -370,7 +383,7 @@ export function RegisterForm({ slug }: Props) {
 
   if (venueNotFound) {
     return (
-      <PublicLayout>
+      <Layout>
         <div className="flex-1 flex items-center justify-center p-4">
           <div className="text-center">
             <div className="text-4xl mb-2">🔍</div>
@@ -380,23 +393,22 @@ export function RegisterForm({ slug }: Props) {
             <a href="/" className="inline-block mt-4 text-brand hover:underline">{t('common.toAfisha')}</a>
           </div>
         </div>
-      </PublicLayout>
+      </Layout>
     );
   }
 
   if (!venue) {
     return (
-      <PublicLayout>
+      <Layout>
         <div className="flex-1 flex flex-col items-center justify-center gap-3 p-4 text-center text-gray-400">
           <p>{t('common.loading')}</p>
           <SupportContact />
         </div>
-      </PublicLayout>
+      </Layout>
     );
   }
 
-  const canSubmit = cart.length > 0 && !!name.trim() && !!phone && isValidPhoneNumber(phone) &&
-    EMAIL_RE.test(email.trim()) && (!namedGuests || guestNameInputs.every(g => g.trim()));
+  const canSubmit = cart.length > 0 && validBuyer(name, phone, email) && (!gift || cartCount === gift.quantity) && (!namedGuests || guestNameInputs.every(g => g.trim()));
 
   const legacySeatZone = legacySeatZoneId ? zoneById.get(legacySeatZoneId) : undefined;
   const quantityModalZone = quantityModalZoneId ? zoneById.get(quantityModalZoneId) : undefined;
@@ -438,7 +450,7 @@ export function RegisterForm({ slug }: Props) {
         : null;
   if (closedNotice) {
     return (
-      <PublicLayout>
+      <Layout>
         <div className="flex-1 flex items-start justify-center p-4">
           <div className="w-full max-w-md">
             <BackLink href="/" label={t('common.toAfisha')} className="mb-4" />
@@ -450,27 +462,27 @@ export function RegisterForm({ slug }: Props) {
             </div>
           </div>
         </div>
-      </PublicLayout>
+      </Layout>
     );
   }
 
   return (
-    <PublicLayout>
+    <Layout>
       <div className="flex-1 flex items-start justify-center p-4">
       <div className="w-full max-w-md">
-        <BackLink href="/" label={t('common.toAfisha')} className="mb-4" />
-        {poster}
+        {!gift && <><BackLink href="/" label={t('common.toAfisha')} className="mb-4" />{poster}</>}
 
         <div className="bg-white rounded-2xl shadow-lg p-6">
           {error && (
             <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</div>
           )}
-          <SupportContact className="mb-4" />
+          {!gift && <SupportContact className="mb-4" />}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {generalAdmission && (admissionZone ? (
               <AdmissionCounter
                 zone={admissionZone}
+                limit={gift?.quantity}
                 currency={currency}
                 quantity={admissionQuantity}
                 onChange={qty => changeAdmissionQuantity(admissionZone, qty)}
@@ -515,6 +527,7 @@ export function RegisterForm({ slug }: Props) {
                 onClose={closeGridMap}
                 onCancel={cancelGridSelection}
                 quantityModalOpen={!!quantityModalZoneId || !!quantityModalTable}
+                giftQuantity={gift?.quantity}
                 promoInput={promoInput}
                 appliedCode={appliedCode}
                 promoShownCode={quote?.code ?? appliedCode}
@@ -691,53 +704,7 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            {/* data-clarity-mask: buyer and guest contacts must not reach session recordings. */}
-            <div data-clarity-mask="true">
-              <label htmlFor="register-name" className="block text-sm font-medium text-gray-700 mb-1">{t('register.yourName')}</label>
-              <input
-                id="register-name"
-                data-testid="register-name"
-                type="text"
-                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
-                value={name}
-                onChange={e => setName(e.target.value)}
-                required
-              />
-            </div>
-
-            <div data-clarity-mask="true">
-              <label htmlFor="register-phone" className="block text-sm font-medium text-gray-700 mb-1">{t('register.phoneLabel')}</label>
-              <PhoneInput
-                international
-                defaultCountry="AZ"
-                placeholder="XX XXX XX XX"
-                value={phone}
-                onChange={setPhone}
-                limitMaxLength
-                numberInputProps={{ id: 'register-phone', 'data-testid': 'register-phone' }}
-                required
-              />
-              {!!phone && !isValidPhoneNumber(phone) && (
-                <p className="text-xs text-red-500 mt-1">{t('register.phoneInvalid')}</p>
-              )}
-            </div>
-
-            <div data-clarity-mask="true">
-              <label htmlFor="register-email" className="block text-sm font-medium text-gray-700 mb-1">{t('register.emailLabel')}</label>
-              <input
-                id="register-email"
-                data-testid="register-email"
-                type="email"
-                placeholder={t('register.emailPlaceholder')}
-                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-              />
-              {!!email.trim() && !EMAIL_RE.test(email.trim()) && (
-                <p className="text-xs text-red-500 mt-1">{t('register.emailInvalid')}</p>
-              )}
-            </div>
+            <BuyerFields {...{name, phone, email, setName, setPhone, setEmail}} />
 
             {cartCount > 1 && (
               <div>
@@ -772,7 +739,7 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            <PromoCodeField
+            {!gift && <PromoCodeField
                 id="promo-code"
                 testId="promo-code"
                 applyTestId="promo-apply"
@@ -785,9 +752,9 @@ export function RegisterForm({ slug }: Props) {
                 onChange={setPromoInput}
                 onApply={applyPromo}
                 onClear={clearPromo}
-              />
+              />}
 
-            {cartTotal > 0 && (
+            {!gift && cartTotal > 0 && (
               <div className="p-4 bg-brand/10 border border-brand/30 rounded-xl space-y-1">
                 {quote && (
                   <>
@@ -810,7 +777,7 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            <div>
+            {gift ? <p className="font-semibold" aria-live="polite">Выбрано {cartCount} из {gift.quantity} · К оплате 0 ₼</p> : <div>
               <label className="flex items-start gap-2 text-sm text-gray-700">
                 <input
                   type="checkbox"
@@ -850,7 +817,7 @@ export function RegisterForm({ slug }: Props) {
                   {t('register.consentRequired')}
                 </p>
               )}
-            </div>
+            </div>}
 
             <button
               type="submit"
@@ -859,7 +826,7 @@ export function RegisterForm({ slug }: Props) {
               className="w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors"
             >
               <span data-testid="cart-checkout">
-                {loading ? t('register.buying') : t('register.buy')}
+                {loading ? t('register.buying') : gift ? 'Забронировать и погасить сертификат' : t('register.buy')}
               </span>
             </button>
           </form>
@@ -875,7 +842,7 @@ export function RegisterForm({ slug }: Props) {
           price={quantityModalZone.price}
           currency={currency}
           quantity={cartQuantityByZone[quantityModalZone.id] ?? 0}
-          max={quantityModalZone.available ?? Infinity}
+          max={Math.min(quantityModalZone.available ?? Infinity, gift ? gift.quantity - cartCount + (cartQuantityByZone[quantityModalZone.id] ?? 0) : Infinity)}
           onChange={qty => setGeneralQuantity(quantityModalZone, qty)}
           onClose={() => setQuantityModalZoneId(null)}
         />
@@ -895,6 +862,6 @@ export function RegisterForm({ slug }: Props) {
           onClose={() => setQuantityModalTable(null)}
         />
       )}
-    </PublicLayout>
+    </Layout>
   );
 }

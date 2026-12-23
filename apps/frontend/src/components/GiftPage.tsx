@@ -1,3 +1,4 @@
+import { BuyerFields, validBuyer } from './BuyerFields';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, gifts, giftPdfUrl } from '../services/api';
@@ -20,8 +21,12 @@ export function GiftPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === 'az' || i18n.language === 'en' ? i18n.language : 'ru';
   const l = labels[lang];
+  useEffect(() => { document.title = t('header.gifts') + ' — Tickets Bir Manat'; }, [t, lang]);
   const [options, setOptions] = useState<GiftOption[]>();
   const [chosen, choose] = useState<GiftOption>();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState<string>();
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const params = new URLSearchParams(location.search);
@@ -65,19 +70,18 @@ export function GiftPage() {
       </div>
       {chosen && <form className="mt-8 space-y-4" onSubmit={async e => {
         e.preventDefault();
+        if (!validBuyer(name, phone, email)) return;
         setBusy(true); setError(false);
         try {
           const result = await gifts<{redirectUrl:string}>('/buy', {
-            ...Object.fromEntries(new FormData(e.currentTarget)), ...chosen, optionId: chosen.id, lang,
+            name: name.trim(), phone, email: email.trim(), ...chosen, optionId: chosen.id, lang,
           });
           location.assign(result.redirectUrl);
         } catch { setBusy(false); setError(true); }
       }}>
         <p>{l[8]}</p>
-        {['name','phone','email'].map((field, i) => <label key={field} className="block">{l[4+i]}
-          <input required name={field} type={['text','tel','email'][i]} minLength={i === 1 ? 5 : 1} maxLength={[120,32,254][i]} autoComplete={['name','tel','email'][i]} className="block w-full rounded-xl border p-3 mt-1" />
-        </label>)}
-        <button disabled={busy} className="rounded-xl bg-brand px-6 py-3 font-bold text-neutral-950">{busy ? '…' : l[7] + ' ' + chosen.price + ' ₼'}</button>
+        <BuyerFields {...{name, phone, email, setName, setPhone, setEmail}} emailLabel={l[6]} />
+        <button disabled={busy || !validBuyer(name, phone, email)} className="disabled:opacity-50 rounded-xl bg-brand px-6 py-3 font-bold text-neutral-950">{busy ? '…' : l[7] + ' ' + chosen.price + ' ₼'}</button>
       </form>}
     </>}
     {error && <p role="alert" className="text-red-500 mt-4">{l[13]}</p>}

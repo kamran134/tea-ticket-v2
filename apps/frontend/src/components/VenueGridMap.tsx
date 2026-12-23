@@ -24,6 +24,7 @@ import { shapeSnow, Snowfall } from './Snow';
 const FLOOR_LINE = 'rgba(255,255,255,0.06)';
 
 interface Props {
+  giftQuantity?: number;
   venue: Venue;
   zones: Zone[];
   currency: string;
@@ -61,7 +62,7 @@ function neighborBorder(cells: string[][], r: number, c: number, id: string) {
 }
 
 export function VenueGridMap({
-  venue, zones, currency, cartSeatIds, cartQuantityByZone, cartQuantityByTable,
+  giftQuantity, venue, zones, currency, cartSeatIds, cartQuantityByZone, cartQuantityByTable,
   onZoneOpen, onSeatToggle, onTableOpen, onClearZone, onClose, onCancel,
   quantityModalOpen, onOccupiedSeatIds,
   promoInput, appliedCode, promoShownCode, promoError, promoLoading,
@@ -303,9 +304,9 @@ export function VenueGridMap({
 
   const selectedTotal = selectionItems.reduce((s, i) => s + i.price, 0);
   const pricedQuote = quote && Math.abs(quote.subtotal - selectedTotal) < 0.02 ? quote : null;
-  const payable = pricedQuote ? pricedQuote.total : selectedTotal;
+  const payable = giftQuantity ? 0 : pricedQuote ? pricedQuote.total : selectedTotal;
   const selectedCount = cartSeatIds.length + Object.values(cartQuantityByZone).reduce((s, q) => s + q, 0);
-  const countLabel = selectedCount > 0
+  const countLabel = giftQuantity ? `Выбрано ${selectedCount} из ${giftQuantity}` : selectedCount > 0
     ? t('gridMap.selectedCount', { count: selectedCount })
     : t('gridMap.yourSelection');
   function openSheet(cart: boolean) {
@@ -743,7 +744,7 @@ export function VenueGridMap({
     continueLabel,
     emptyHint: t('gridMap.emptyHint'),
     onContinue: onClose,
-    promo: mapPromo('promo-code-map'),
+    promo: giftQuantity ? undefined : mapPromo('promo-code-map'),
   };
 
   return (

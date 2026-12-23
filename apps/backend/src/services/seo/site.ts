@@ -84,6 +84,10 @@ export const SITE_COPY: Record<SeoLang, SiteCopy> = {
     notFoundTitle: `Страница не найдена — ${SITE_NAME}`,
     notFoundText: 'Такой страницы нет: возможно, ссылка устарела или концерт снят с продажи.',
     staticPages: {
+      '/gift-cards': {
+        title: `Подарочный сертификат — ${SITE_NAME}`,
+        description: 'Подарите билеты на один концерт Bir Manat Band. Сертификат придёт на электронную почту.',
+      },
       '/about': {
         title: `О нас — ${SITE_NAME}`,
         description: `Кто продаёт билеты на концерты ${BAND}: реквизиты продавца и контакты.`,
@@ -133,6 +137,10 @@ export const SITE_COPY: Record<SeoLang, SiteCopy> = {
     notFoundTitle: `Səhifə tapılmadı — ${SITE_NAME}`,
     notFoundText: 'Belə səhifə yoxdur: link köhnəlmiş ola bilər və ya konsert satışdan çıxarılıb.',
     staticPages: {
+      '/gift-cards': {
+        title: `Hədiyyə sertifikatı — ${SITE_NAME}`,
+        description: 'Bir Manat Band konsertinə bilet hədiyyə edin. Sertifikat e-poçtla göndərilir.',
+      },
       '/about': {
         title: `Haqqımızda — ${SITE_NAME}`,
         description: `${BAND} konsertlərinə biletləri kim satır: satıcının rekvizitləri və əlaqə.`,
@@ -182,6 +190,10 @@ export const SITE_COPY: Record<SeoLang, SiteCopy> = {
     notFoundTitle: `Page not found — ${SITE_NAME}`,
     notFoundText: 'This page does not exist: the link may be outdated or the concert was taken off sale.',
     staticPages: {
+      '/gift-cards': {
+        title: `Gift certificate — ${SITE_NAME}`,
+        description: 'Give tickets to a Bir Manat Band concert. Your gift certificate arrives by email.',
+      },
       '/about': {
         title: `About us — ${SITE_NAME}`,
         description: `Who sells tickets for ${BAND} concerts: seller details and contacts.`,

@@ -62,6 +62,27 @@ async function seedTableZone(chairs = 8) {
 }
 
 describe('Ticket registration', () => {
+  it('redeems a paid certificate once, atomically with the exact number of seats', async () => {
+    const { venueId, zoneId, seats } = await seedSeatedZone();
+    const buyer = { name: 'Test', phone: '+994504567890', email: 'test@example.com' };
+    const gift = await prisma.giftOrder.create({ data: {
+      ...buyer, id: crypto.randomUUID(), title: 'For two', quantity: 2, price: 40, optionId: 'test',
+      issuedAt: new Date(), until: new Date(Date.now() + 86400000),
+    } });
+    const route = '/api/tickets/gift/' + gift.id + '/register';
+    const send = (ids: string[]) => request(app).post(route).set('Authorization', 'Bearer ' + adminToken)
+      .send({ ...buyer, venueId, items: [{ zoneId, seatIds: ids }] });
+    await request(app).post(route).send({}).expect(401);
+    await send([seats[0].id]).expect(409);
+    await send([seats[0].id, 'missing']).expect(404);
+    expect((await prisma.giftOrder.findUniqueOrThrow({ where: { id: gift.id } })).redeemedAt).toBeNull();
+    const result = await send(seats.slice(0, 2).map(s => s.id)).expect(201);
+    expect(result.body.data).toMatchObject({ status: 'CONFIRMED', totalPrice: 0 });
+    await send(seats.slice(2).map(s => s.id)).expect(409);
+    expect(await prisma.ticket.count({ where: { venueId, status: 'CONFIRMED', price: 0 } })).toBe(2);
+    await prisma.giftOrder.delete({ where: { id: gift.id } });
+  });
+
   it('creates a single ticket without a groupId', async () => {
     const { venueId, zoneId } = await seedVenueWithZone(prisma);
     const { ticketId } = await registerTicket(app, venueId, zoneId);

@@ -6,16 +6,17 @@ const MAX_TICKETS_PER_ORDER = 50;
 
 interface Props {
   zone: Zone;
+  limit?: number;
   currency: string;
   quantity: number;
   onChange: (quantity: number) => void;
 }
 
 /** Ticket counter of a general-admission event: shown instead of the seat map. */
-export function AdmissionCounter({ zone, currency, quantity, onChange }: Props) {
+export function AdmissionCounter({ zone, limit = MAX_TICKETS_PER_ORDER, currency, quantity, onChange }: Props) {
   const { t } = useTranslation();
   const available = Math.max(0, zone.available ?? 0);
-  const max = Math.min(available, MAX_TICKETS_PER_ORDER);
+  const max = Math.min(available, limit, MAX_TICKETS_PER_ORDER);
 
   if (max === 0) {
     return (
