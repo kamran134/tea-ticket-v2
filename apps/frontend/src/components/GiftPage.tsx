@@ -12,9 +12,9 @@ export function giftDate(date: string) {
   return new Date(date).toLocaleDateString('ru-RU', { timeZone: 'Asia/Baku' });
 }
 const labels = {
-  ru: ['Один концерт • Любые места', 'Билетов', 'Действует до', 'Срок в днях', 'Имя', 'Телефон', 'Email для отправки PDF', 'Оплатить', 'До концерта свяжитесь с нами для бронирования мест. Если предусмотрен депозит, он оплачивается отдельно в заведении.', 'Продажи закрыты', 'Проверяем оплату…', 'Оплата получена. Сертификат отправим на указанную при покупке почту.', 'Оплата пока не подтверждена. Обратитесь в поддержку.', 'Не удалось выполнить запрос. Попробуйте ещё раз.'],
-  az: ['Bir konsert • İstənilən yer', 'Bilet sayı', 'Son tarix', 'Gün sayı', 'Ad', 'Telefon', 'PDF üçün e-poçt', 'Ödə', 'Yer ayırmaq üçün əvvəlcədən bizimlə əlaqə saxlayın. Depozit varsa, məkanda ayrıca ödənilir.', 'Satış bağlıdır', 'Ödəniş yoxlanılır…', 'Ödəniş alındı. Sertifikat göstərdiyiniz e-poçta göndəriləcək.', 'Ödəniş təsdiqlənməyib. Bizimlə əlaqə saxlayın.', 'Xəta baş verdi. Yenidən cəhd edin.'],
-  en: ['One concert • Any seats', 'Tickets', 'Valid through', 'Valid for (days)', 'Name', 'Phone', 'Email for PDF delivery', 'Pay', 'Contact us in advance to reserve seats. Any applicable deposit is paid separately at the venue.', 'Sales are closed', 'Checking payment…', 'Payment received. We’ll send the certificate to the email you entered at checkout.', 'Payment not confirmed. Please contact support.', 'Request failed. Please try again.'],
+  ru: ['Один концерт • Любые места', 'Билетов', 'Действует до', 'Срок в днях', 'Имя', 'Телефон', 'Email для отправки PDF', 'Оплатить', 'До концерта свяжитесь с нами для бронирования мест. Если предусмотрен депозит, он оплачивается отдельно в заведении.', 'Продажи закрыты', 'Проверяем оплату…', 'Сертификат отправим на указанную при покупке почту.', 'Оплата пока не подтверждена. Обратитесь в поддержку.', 'Не удалось выполнить запрос. Попробуйте ещё раз.'],
+  az: ['Bir konsert • İstənilən yer', 'Bilet sayı', 'Son tarix', 'Gün sayı', 'Ad', 'Telefon', 'PDF üçün e-poçt', 'Ödə', 'Yer ayırmaq üçün əvvəlcədən bizimlə əlaqə saxlayın. Depozit varsa, məkanda ayrıca ödənilir.', 'Satış bağlıdır', 'Ödəniş yoxlanılır…', 'Sertifikat göstərdiyiniz e-poçta göndəriləcək.', 'Ödəniş təsdiqlənməyib. Bizimlə əlaqə saxlayın.', 'Xəta baş verdi. Yenidən cəhd edin.'],
+  en: ['One concert • Any seats', 'Tickets', 'Valid through', 'Valid for (days)', 'Name', 'Phone', 'Email for PDF delivery', 'Pay', 'Contact us in advance to reserve seats. Any applicable deposit is paid separately at the venue.', 'Sales are closed', 'Checking payment…', 'We’ll send the certificate to the email you entered at checkout.', 'Payment not confirmed. Please contact support.', 'Request failed. Please try again.'],
 };
 
 export function GiftPage() {
@@ -49,13 +49,38 @@ export function GiftPage() {
     return () => { stopped = true; };
   }, [payment, token]);
 
+  if (payment && token && message === 11) {
+    const paid = { ru: 'Оплата получена', az: 'Ödəniş alındı', en: 'Payment received' }[lang];
+    return <PublicLayout>
+      <main className="m-auto w-full max-w-4xl px-5 py-12 sm:px-12">
+        <section className="relative isolate overflow-hidden rounded-3xl border border-[#ffca79]/30 bg-gradient-to-br from-[#21192e] to-[#602444] p-6 text-[#fff3db] shadow-xl sm:p-10">
+          <div aria-hidden className="absolute -right-10 -top-10 -z-10 size-32 rounded-full border-4 border-[#ffca79] sm:-right-36 sm:top-1/2 sm:size-80 sm:-translate-y-1/2 sm:border-8 lg:-right-20"
+            style={{background:'radial-gradient(circle,#21192e 2%,#ffca79 2.5% 5%,#ff805f 5.5% 28%,transparent 29%),repeating-radial-gradient(#21192e 0 3px,#79506b 4px)'}} />
+          <div role="status" className="flex items-center gap-2 pr-16 text-sm font-semibold text-[#ffca79]">
+            <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/>
+            </svg>
+            {paid}
+          </div>
+          <div className="mt-12 sm:mt-5 sm:mr-36 lg:mr-52">
+            <h1 className="break-words text-2xl font-bold sm:text-4xl lg:text-5xl">{t('header.gifts')}</h1>
+            <p className="mt-4 max-w-sm leading-relaxed">{l[11]}</p>
+            <a className="mt-7 inline-flex w-full items-center justify-center gap-3 rounded-xl bg-brand px-6 py-3 font-bold text-neutral-950 transition hover:brightness-110 focus-visible:outline-offset-4 sm:w-auto" href={giftPdfUrl(token)}>
+              <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3v12m-5-5 5 5 5-5M3 16v4h18v-4"/>
+              </svg>
+              {lang === 'ru' ? 'Скачать PDF' : lang === 'az' ? 'PDF yüklə' : 'Download PDF'}
+            </a>
+          </div>
+        </section>
+        <p className="mx-auto mt-6 max-w-xl text-center text-sm leading-relaxed opacity-80">{l[8]}</p>
+      </main>
+    </PublicLayout>;
+  }
+
   return <PublicLayout><main className="mx-auto w-full max-w-4xl p-5 sm:p-12">
     <h1 className="text-3xl sm:text-5xl font-bold mb-5">{t('header.gifts')}</h1>
-    {payment && token ? <div role="status">{l[message]}
-      {message === 11 && <a className="block mt-5 underline" href={giftPdfUrl(token)}>
-        {lang === 'ru' ? 'Скачать PDF' : lang === 'az' ? 'PDF yüklə' : 'Download PDF'}
-      </a>}
-    </div> : <>
+    {payment && token ? <div role="status">{l[message]}</div> : <>
       <p className="mb-6">{l[0]}</p>
       {options?.length === 0 && <p>{l[9]}</p>}
       <div className="grid sm:grid-cols-2 gap-4">
