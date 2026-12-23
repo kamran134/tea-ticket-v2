@@ -7,6 +7,7 @@ export { formatPrice } from '../i18n/format';
 export type GridCellState = 'empty' | 'blocked' | 'stage' | string;
 
 export interface GridLayout {
+  rowNumbering?: boolean;
   rows: number;
   cols: number;
   cells: GridCellState[][];
@@ -88,6 +89,7 @@ export interface Zone {
 }
 
 export interface Seat {
+  rowNumber?: number;
   id: string;
   zoneId: string;
   tableId?: string | null;

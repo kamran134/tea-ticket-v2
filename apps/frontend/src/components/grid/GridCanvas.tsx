@@ -79,11 +79,11 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
   // --grid-cell-min is the floor under the fitted size, set per surface in CSS rather
   // than inline so a media query can raise it for touch: fitting 45 columns into a phone
   // produced ~8px cells, well under a tappable target. Defaults to 0, i.e. fit as before.
-  const trackSize = mobileTrack && mobileTrack > 0 ? `${mobileTrack}px` : fitCols
+  const trackSize = mobileTrack && mobileTrack > 0 ? `${mobileTrack * zoom}px` : fitCols
     ? `max(var(--grid-cell-min, 0px), min(${cellSize}px, calc((100cqw - 2px) / var(--grid-fit-cols, ${Math.min(cols, fitCols)}))))`
     : `${cellSize}px`;
 
-  const scale = zoom > 0 && zoom !== 1 ? zoom : 1;
+  const scale = !mobileTrack && zoom > 0 && zoom !== 1 ? zoom : 1;
 
   return (
     <div
@@ -92,7 +92,7 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
         if (typeof ref === 'function') ref(node);
         else if (ref) ref.current = node;
       }}
-      data-small-seats={mobileTrack !== undefined && mobileTrack * scale < 14 ? 'true' : undefined}
+      data-small-seats={mobileTrack !== undefined && mobileTrack * zoom < 14 ? 'true' : undefined}
       className={[
         'w-full rounded-xl border select-none overflow-auto overscroll-contain',
         tone === 'dark' ? 'seat-map-canvas' : 'border-gray-200 bg-gray-100',

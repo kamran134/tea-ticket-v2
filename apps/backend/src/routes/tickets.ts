@@ -375,7 +375,7 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
           throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Обновите страницу и подтвердите условия депозита', 409);
         }
       }
-      interface Slot { zoneId: string; zone: (typeof zones)[number]; seatId?: string; tableId?: string }
+      interface Slot { rowNumber?: number | null; zoneId: string; zone: (typeof zones)[number]; seatId?: string; tableId?: string }
       const slots: Slot[] = planCartUnits(items, zoneById).map(unit => ({
         zoneId: unit.zoneId,
         zone: zoneById.get(unit.zoneId)!,
@@ -399,6 +399,7 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
         for (const slot of slots) {
           if (!slot.seatId) continue;
           const seat = seatById.get(slot.seatId)!;
+          slot.rowNumber = seat.rowNumber;
           if (seat.zoneId !== slot.zoneId) {
             throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Seat does not belong to the selected zone', 400);
           }
@@ -502,7 +503,7 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
           email,
           venueId,
           zoneId: slot.zoneId,
-          zoneName: slot.zone.name,
+          zoneName: slot.rowNumber ? `${slot.zone.name} · Ряд ${slot.rowNumber}` : slot.zone.name,
           depositAcceptedAt: slot.zone.depositMode === 'NONE' ? null : now,
           depositInfo: slot.zone.depositMode === 'NONE' ? null :
             ['Депозит в заведении', slot.zone.depositAmount, venue.currency,

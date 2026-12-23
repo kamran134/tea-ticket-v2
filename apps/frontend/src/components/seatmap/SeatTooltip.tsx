@@ -35,6 +35,14 @@ export function SeatTooltip({ text, x, y, bottom }: Props) {
       style={position}
     >
       {text}
+      <span aria-hidden="true" className="absolute w-2.5 h-2.5 rotate-45"
+        style={{
+          left: x - position.left - 6,
+          background: 'inherit',
+          borderColor: 'inherit',
+          ...(position.top < y ? { bottom: -5, borderBottomWidth: 1, borderRightWidth: 1 }
+            : { top: -5, borderTopWidth: 1, borderLeftWidth: 1 }),
+        }} />
     </div>,
     document.body,
   );

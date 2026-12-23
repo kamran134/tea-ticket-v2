@@ -165,6 +165,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
   const auth = useAdminAuth();
   const canDeleteTemplates = auth.can('events.delete');
   const initial = venue.gridLayout;
+  const [rowNumbering, setRowNumbering] = useState(initial?.rowNumbering ?? false);
   const currency = venue.currency;
 
   const [rows, setRows] = useState(initial?.rows ?? 10);
@@ -710,6 +711,16 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     });
   };
 
+  const rowPreview = useMemo(() => {
+    if (!rowNumbering) return null;
+    let rowNumber = 0;
+    return cells.map(line => {
+      let number = 0;
+      const numbers = line.map(id => zoneById.get(id)?.zone.type === 'SEATED' ? ++number : null);
+      return { numbers, label: number ? ++rowNumber : null };
+    });
+  }, [rowNumbering, cells, zoneById]);
+
   const save = async () => {
     if (nonSolidTableZoneNames.length > 0) {
       toast.error(`Стол должен быть сплошным прямоугольником: ${nonSolidTableZoneNames.join(', ')}`);
@@ -719,7 +730,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     try {
       const layout: GridLayout & {
         tableNumbers?: { zoneId: string; row: number; col: number; number: number }[];
-      } = { rows, cols, cells };
+      } = { rows, cols, cells, rowNumbering };
       if (numbersReady) {
         const draft = numberDraftRef.current;
         layout.tableNumbers = tableBoxes.flatMap(({ zoneId, box }) => {
@@ -978,6 +989,15 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         </div>
       )}
 
+      {(!locked || rowNumbering) && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" disabled={locked} checked={rowNumbering}
+            onChange={e => setRowNumbering(e.target.checked)} />
+          <span>Нумеровать места по рядам
+            <span className="block text-xs text-gray-500">Ряды идут сверху вниз. В каждом ряду места идут слева направо с 1, без пропусков на проходах. Столы не учитываются.</span>
+          </span>
+        </label>
+      )}
       {/* Grid size controls */}
       {!locked && (
         <div className="flex items-center gap-2 flex-wrap">
@@ -1252,10 +1272,16 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         // Taken from cells, not the rows/cols inputs, so the track count can
         // never disagree with the cells actually rendered into it
         rows={cells.length}
-        cols={cells[0]?.length ?? 0}
+        cols={(cells[0]?.length ?? 0) + (rowPreview ? 2 : 0)}
         maxHeight={expanded ? '78vh' : '55vh'}
         onMouseLeave={() => { isDrawing.current = false; }}
       >
+        {rowPreview?.map(({ label }, r) => label && (
+          <span key={`row-${r}`} className="flex items-center justify-center text-xs text-gray-600"
+            style={{ gridRow: r + 1, gridColumn: `${cells[r].length + 1} / span 2` }}>
+            Ряд {label}
+          </span>
+        ))}
         {cells.map((row, r) =>
           row.map((cell, c) => {
             const isStage = cell === 'stage';
@@ -1285,7 +1311,8 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
                 }}
                 onMouseDown={() => handleCellMouseDown(r, c)}
                 onMouseEnter={() => handleCellMouseEnter(r, c)}
-              />
+                className="flex items-center justify-center text-xs font-semibold text-white"
+              >{rowPreview?.[r].numbers[c]}</div>
             );
           }),
         )}

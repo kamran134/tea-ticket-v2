@@ -21,8 +21,9 @@ export function chairNumberFromSeat(seat: {
   tableId: string | null;
   number: number;
   posInSection: number;
+  numberInRow?: number | null;
 }): number {
-  return seat.tableId ? seat.posInSection + 1 : seat.number;
+  return seat.tableId ? seat.posInSection + 1 : seat.numberInRow ?? seat.number;
 }
 
 export function toSeatDto(seat: {
@@ -31,6 +32,8 @@ export function toSeatDto(seat: {
   tableId: string | null;
   number: number;
   row: number;
+  rowNumber?: number | null;
+  numberInRow?: number | null;
   sectionIndex: number;
   posInSection: number;
   tickets?: { id: string }[];
@@ -41,6 +44,7 @@ export function toSeatDto(seat: {
     tableId: seat.tableId,
     number: chairNumberFromSeat(seat),
     row: seat.row,
+    ...(seat.rowNumber && { rowNumber: seat.rowNumber }),
     sectionIndex: seat.sectionIndex,
     posInSection: seat.posInSection,
     occupied: (seat.tickets?.length ?? 0) > 0,

@@ -125,7 +125,9 @@ export function createEmailJobProcessor(
       const ticketUrl = `${config.publicFrontendUrl}/ticket?id=${encodeURIComponent(job.checkoutId)}`;
       const seatLabels = tickets
         .filter(t => t.seat)
-        .map(t => String(t.seat!.number));
+        .map(({ seat }) => seat!.rowNumber
+          ? `Ряд ${seat!.rowNumber} · место ${seat!.numberInRow}`
+          : String(seat!.number));
       const table = tickets.find(t => t.table)?.table ?? null;
       const totalAmount = tickets.reduce((sum, t) => sum + t.price, 0);
       const promoCode = tickets.find(t => t.promoCode)?.promoCode ?? null;
@@ -136,7 +138,7 @@ export function createEmailJobProcessor(
         eventName: tickets[0].venue.name,
         eventDate: tickets[0].venue.date,
         buyerName: tickets[0].name,
-        zoneName: [tickets[0].zoneName || tickets[0].zone.name,
+        zoneName: [tickets[0].seat?.rowNumber ? tickets[0].zone.name : tickets[0].zoneName || tickets[0].zone.name,
           ...new Set(tickets.filter(t => t.depositInfo).map(t => [t.zoneName, t.table && '№' + t.table.number, t.depositInfo].filter(Boolean).join(' '))),
         ].join(' · '),
         seatLabels,

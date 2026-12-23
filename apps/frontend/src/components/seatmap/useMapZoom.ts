@@ -24,9 +24,10 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
   const pendingScroll = useRef<{ left: number; top: number } | null>(null);
   const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
 
+  const minZoom = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? INITIAL_ZOOM : MIN_ZOOM;
   const applyZoom = useCallback((next: number, origin?: PinchOrigin) => {
     const prev = zoomRef.current;
-    const clamped = clampZoom(next);
+    const clamped = Math.max(minZoom, clampZoom(next));
     if (Math.abs(clamped - prev) < 0.001) return;
 
     const el = scrollRef.current;
@@ -42,7 +43,7 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
       };
     }
     setZoom(clamped);
-  }, [scrollRef]);
+  }, [scrollRef, minZoom]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -116,7 +117,7 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
     zoomAt,
     resetZoom,
     canZoomIn: zoom < MAX_ZOOM - 0.001,
-    canZoomOut: zoom > MIN_ZOOM + 0.001,
+    canZoomOut: zoom > minZoom + 0.001,
     canReset: zoom !== INITIAL_ZOOM,
   };
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "Seat" ADD COLUMN "rowNumber" INTEGER, ADD COLUMN "numberInRow" INTEGER;

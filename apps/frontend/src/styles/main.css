@@ -663,15 +663,6 @@
     margin-block: auto !important;
   }
 
-  .seat-map-overlay .map-view-controls {
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .seat-map-overlay .seat-map-zoom {
-    align-items: center;
-  }
-
   .grid-canvas-fit-mobile[data-small-seats='true'] .seat-marker-number {
     visibility: hidden;
   }
@@ -703,6 +694,7 @@
   .seat-map-canvas .seat-marker:not([aria-disabled='true']):hover .seat-marker-disc,
   .seat-map-canvas .seat-marker:not([aria-disabled='true']):focus-visible .seat-marker-disc {
     transform: none;
+    box-shadow: none;
   }
 
   .seat-map-canvas .seat-marker--cell .seat-marker-disc {
@@ -718,7 +710,7 @@
   }
 
   .seat-map-canvas .seat-marker .seat-marker-number {
-    font-size: min(11px, calc(var(--grid-track-size) * 0.32));
+    font-size: min(15px, calc(var(--grid-track-size) * 0.36));
   }
 
   .seat-map-canvas .seat-marker--overlay .seat-marker-number {
@@ -755,12 +747,37 @@
     position: static;
     flex-direction: row;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
     flex-shrink: 0;
   }
 
   .seat-map-overlay .map-view-controls .seat-map-zoom {
     flex-direction: row;
+    align-items: center;
+    gap: 0;
+    background: var(--map-aside);
+    border: 1px solid var(--map-border);
+    border-radius: 24px;
+    overflow: hidden;
+  }
+
+  .seat-map-overlay .seat-map-zoom button {
+    width: 44px;
+    height: 44px;
+    background: transparent;
+    border: none;
+  }
+
+  .seat-map-overlay .map-view-controls > button {
+    height: 46px;
+    font-size: 13px;
+    border-radius: 24px;
+    background: var(--map-aside);
+  }
+
+  .seat-map-overlay .seat-map-canvas.grid-canvas-fit-mobile {
+    background: var(--map-bg);
+    border-color: transparent;
   }
 
   .seat-map-canvas.grid-canvas-fit-mobile {
@@ -768,12 +785,87 @@
     --grid-fit-cols: var(--grid-mobile-cols);
   }
 
-  .seat-map-overlay {
-    height: 100dvh;
+  .app-bg:has(.seat-map-overlay) {
+    overflow-x: clip;
   }
 
-  .seat-map-overlay .grid-canvas-fit-mobile {
-    height: 100%;
+  .seat-map-overlay {
+    width: 100dvw;
+    height: 100dvh;
+    --map-bg: #f6f6f4;
+    --map-aside: white;
+    --map-muted: #555961;
+  }
+
+  .dark .seat-map-overlay {
+    --map-bg: #101012;
+    --map-aside: #1c1c20;
+    --map-muted: #bcbcc6;
+  }
+
+  .seat-map-overlay .snowfall,
+  .seat-map-heading #seat-map-title::after,
+  .seat-map-heading .map-snow-cap::after {
+    display: none;
+  }
+
+  .seat-map-overlay .seat-map-heading {
+    background: var(--map-aside);
+    padding: max(10px, env(safe-area-inset-top)) 14px 10px;
+  }
+
+  .seat-map-heading .map-key {
+    font-size: 13px;
+    color: var(--map-muted);
+    padding-inline: 4px;
+  }
+
+  .seat-map-heading .seat-map-ghost-btn {
+    font-size: 19px;
+    border-radius: 50%;
+  }
+
+  .seat-map-overlay .map-table-chairs[data-shape="ROUND"] {
+    position: absolute;
+    display: block;
+    inset: 4%;
+    pointer-events: none;
+  }
+
+  .map-table-chairs .seat-marker {
+    pointer-events: auto;
+  }
+
+  .map-checkout {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    min-height: calc(65px + max(12px, env(safe-area-inset-bottom)));
+  }
+
+  .map-checkout > :only-child {
+    flex: 1;
+    text-align: center;
+  }
+
+  .map-checkout button:first-child {
+    flex: 1;
+  }
+
+  .map-next {
+    background: #12783f;
+    color: white;
+    font-weight: 600;
+    min-height: 50px;
+    width: 54%;
+    border-radius: 14px;
+  }
+
+  .map-sheet .seat-legend-swatch--selected {
+    background: #22c55e;
+    border-color: #15803d;
   }
 }
 
@@ -1279,4 +1371,29 @@
   .seat-marker-disc {
     transition: none;
   }
+}
+
+
+.map-sheet {
+  width: min(100dvw, 480px);
+  max-width: 100%;
+  margin: auto auto 0;
+  background: var(--map-aside);
+  color: var(--map-fg);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 20px 20px 0 0;
+}
+
+.map-sheet::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.map-sheet .flex.flex-wrap > * {
+  font-size: 13px;
+}
+
+.map-sheet .flex.flex-wrap > :is(button, div) {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
 }

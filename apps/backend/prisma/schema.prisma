@@ -216,6 +216,8 @@ model Seat {
   number       Int
   row          Int
   sectionIndex Int        @default(0)
+  rowNumber    Int?
+  numberInRow  Int?
   posInSection Int
   zone         Zone       @relation(fields: [zoneId], references: [id], onDelete: Cascade)
   table        ZoneTable? @relation(fields: [tableId], references: [id], onDelete: Cascade)

@@ -79,6 +79,9 @@ export function VenueGridMap({
     || Object.values(cartQuantityByZone).some(q => q > 0)
     || Object.values(cartQuantityByTable).some(q => q > 0);
 
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [showCart, setShowCart] = useState(false);
+  const [startedWithSeats] = useState(hasSelection);
   const requestClose = useCallback(() => {
     if (hasSelection) setConfirmingCancel(true);
     else onCancel();
@@ -86,7 +89,7 @@ export function VenueGridMap({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (quantityModalOpen) return;
+      if (quantityModalOpen || sheet.current?.open) return;
       if (e.key === 'Escape') {
         requestClose();
         return;
@@ -260,7 +263,8 @@ export function VenueGridMap({
     for (const zone of zones) {
       for (const seat of seatsByZone[zone.id] ?? []) {
         if (!selectedSet.has(seat.id)) continue;
-        const label = t('register.seatLine', { number: seat.number });
+        const label = (seat.rowNumber ? t('seatPicker.row', { row: seat.rowNumber }) + ' · ' : '')
+          + t('register.seatLine', { number: seat.number });
         items.push({
           id: seat.id,
           label,
@@ -305,6 +309,12 @@ export function VenueGridMap({
   const countLabel = selectedCount > 0
     ? t('gridMap.selectedCount', { count: selectedCount })
     : t('gridMap.yourSelection');
+  function openSheet(cart: boolean) {
+    setTip(null);
+    setShowCart(cart);
+    sheet.current?.showModal();
+  }
+
   const continueLabel = selectedCount > 0
     ? `${t('gridMap.buy')} · ${formatPrice(payable, currency)}`
     : t('common.done');
@@ -356,11 +366,17 @@ export function VenueGridMap({
 
   if (!layout || usedZones.length === 0) return null;
 
+  const rowLabels = new Map<number, number>();
+  if (layout.rowNumbering) {
+    for (const seat of seatByCell.values()) {
+      if (seat.rowNumber) rowLabels.set(seat.row, seat.rowNumber);
+    }
+  }
   const grid = (
     <GridCanvas
       ref={scrollRef}
       rows={layout.rows}
-      cols={layout.cols}
+      cols={layout.cols + (layout.rowNumbering ? 2 : 0)}
       maxHeight="100%"
       fitCols={DESKTOP_FIT_COLS}
       fitMobile
@@ -377,6 +393,12 @@ export function VenueGridMap({
         zoomAt(event.clientX, event.clientY);
       }}
     >
+      {Array.from(rowLabels, ([row, number]) => (
+        <span key={`row-${row}`} className="flex items-center justify-center font-semibold seat-map-muted"
+          style={{ gridColumn: `${layout.cols + 1} / span 2`, gridRow: row + 1, fontSize: 'min(14px, calc(var(--grid-track-size) * 0.5))' }}>
+          {t('seatPicker.row', { row: number })}
+        </span>
+      ))}
       {layout.cells.map((row, r) =>
         row.map((cell, c) => {
           const place = cellToGridArea(r, c);
@@ -444,8 +466,9 @@ export function VenueGridMap({
               );
             }
             const status = seatStatus(seat);
+            const zoneLabel = seat.rowNumber ? `${zone.name} · ${t('seatPicker.row', { row: seat.rowNumber })}` : zone.name;
             const tooltip = t('gridMap.seatTooltip', {
-              zone: zone.name,
+              zone: zoneLabel,
               number: seat.number,
               price: formatPrice(zone.price, currency),
               occupied: status === 'occupied' ? ` · ${t('gridMap.occupied')}` : '',
@@ -461,13 +484,13 @@ export function VenueGridMap({
                   status={status}
                   accentColor={color}
                   ariaLabel={t('gridMap.seatAria', {
-                    zone: zone.name,
+                    zone: zoneLabel,
                     number: seat.number,
                     price: formatPrice(zone.price, currency),
                     status: statusLabel(status),
                   })}
                   onToggle={() => onSeatToggle(zone, seat)}
-                  onInspect={(el, open) => inspect(el, open, tooltip + depositDescription(zone))}
+                  onInspect={(el, open) => inspect(el, open, tooltip + depositDescription(zone, '\n'))}
                 />
               </div>
             );
@@ -601,7 +624,7 @@ export function VenueGridMap({
                 showChairs={false}
               />
             </div>
-            <div className="map-table-chairs">
+            <div className="map-table-chairs" data-shape={table.shape}>
             {markers.map(marker => {
               const seat = seats[marker.index];
               if (!seat) return null;
@@ -636,7 +659,7 @@ export function VenueGridMap({
                     status: statusLabel(status),
                   })}
                   onToggle={() => onSeatToggle(zone, seat, table)}
-                  onInspect={(el, open) => inspect(el, open, tooltip + depositDescription(zone))}
+                  onInspect={(el, open) => inspect(el, open, tooltip + depositDescription(zone, '\n'))}
                 />
               );
             })}
@@ -719,7 +742,7 @@ export function VenueGridMap({
   return (
     <>
       <div
-        className="seat-map-overlay fixed inset-0 z-[60] flex flex-col"
+        className="seat-map-overlay !m-0 fixed inset-0 z-[60] flex flex-col"
         role="dialog"
         aria-modal="true"
         aria-labelledby="seat-map-title"
@@ -735,11 +758,13 @@ export function VenueGridMap({
         <header className="seat-map-heading flex justify-between items-center shrink-0 px-4 pt-4 pb-2 border-b seat-map-hairline gap-3">
           <div id="seat-map-summary" className="min-w-0">
             <span ref={shapeSnow} id="seat-map-title" className="font-semibold tracking-wide">{t('gridMap.title')}</span>
+            <div className="md:hidden truncate text-xs seat-map-muted">{venue.name}</div>
           </div>
-          {/* The confirm action lives only in SelectionPanel — the sidebar from md up, the
-              sticky bar below it — so it is never duplicated and always carries the total. */}
           <div className="flex items-center gap-2 shrink-0">
-            <ThemeToggle variant="map" />
+            <div className="hidden md:block"><ThemeToggle variant="map" /></div>
+            <button type="button" className="map-key md:hidden" onClick={() => openSheet(false)}>
+              {t('gridMap.legend')}
+            </button>
             <button
               type="button"
               onClick={requestClose}
@@ -777,7 +802,7 @@ export function VenueGridMap({
         )}
 
         <div className="flex-1 min-h-0 flex">
-          <div className="relative flex-1 min-h-0 flex flex-col px-3 py-3 gap-3">
+          <div className="relative flex-1 min-w-0 min-h-0 flex flex-col p-2 md:p-3 gap-3">
             {!hasSelectable && !loadingGrid && (
               <div className="shrink-0 text-center text-sm seat-map-muted bg-black/[0.04] dark:bg-white/5 rounded-xl py-2">
                 {t('gridMap.allOccupied')}
@@ -819,30 +844,51 @@ export function VenueGridMap({
           </aside>
         </div>
 
-        <div className="seat-map-aside md:hidden shrink-0 border-t px-4 py-3 space-y-2">
-          {selectionItems.length > 0 && (
-            <details>
-              <summary className="text-sm cursor-pointer">{t('gridMap.yourSelection')} · {countLabel}</summary>
-              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-auto mt-2">
-              {selectionItems.map(item => (
-                <button type="button" key={item.id} onClick={item.onRemove} aria-label={item.removeLabel}
-                  className="text-xs rounded-full px-2 py-1" style={{
-                  background: 'var(--map-chip-bg)',
-                  color: 'var(--map-chip-fg)',
-                  border: '1px solid var(--map-chip-border)',
-                }}>
-                  {item.label} ×
-                </button>
-              ))}
-              </div>
-            </details>
+        <footer className="seat-map-aside map-checkout md:hidden shrink-0 border-t">
+          {selectedCount ? (
+            <button type="button" className="text-left" onClick={() => openSheet(true)} aria-haspopup="dialog">
+              <span className="block text-sm seat-map-muted">{countLabel} <span aria-hidden="true">⌃</span></span>
+              <strong className="block text-lg tabular-nums">{formatPrice(payable, currency)}</strong>
+            </button>
+          ) : (
+            <span className="text-sm seat-map-muted">{t('gridMap.emptyHint')}</span>
           )}
-          <details className="text-xs seat-map-muted">
-            <summary className="cursor-pointer">{t('gridMap.legend')}</summary>
-            <MapLegend states={stateLegend} zones={zoneLegend} />
-          </details>
-          <SelectionPanel compact {...selectionPanelProps} promo={undefined} />
-        </div>
+          {(selectedCount > 0 || startedWithSeats) && (
+            <button type="button" className="map-next" onClick={onClose}>
+              {selectedCount ? t('gridMap.continue') : t('common.done')}
+            </button>
+          )}
+        </footer>
+
+        <dialog ref={sheet} className="map-sheet" aria-labelledby="map-sheet-title"
+          onClick={event => { if (event.target === event.currentTarget) sheet.current?.close(); }}>
+          <div className="p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold" id="map-sheet-title">{showCart ? t('gridMap.yourSelection') : t('gridMap.legend')}</h2>
+              <button type="button" className="seat-map-ghost-btn rounded-full w-11 h-11"
+                aria-label={t('common.close')} onClick={() => sheet.current?.close()}>✕</button>
+            </div>
+            <div className="max-h-[55dvh] overflow-auto overscroll-contain">
+              {showCart ? selectionItems.map(item => (
+                <div key={item.id} className="flex items-center gap-2 border-t seat-map-hairline py-1 text-sm">
+                  <span className="flex-1">
+                    {item.label}
+                    <span className="block text-xs seat-map-muted">{item.meta}</span>
+                  </span>
+                  <strong>{formatPrice(item.price, currency)}</strong>
+                  <button type="button" className="w-11 h-11 seat-map-muted" aria-label={item.removeLabel}
+                    onClick={() => {
+                      if (selectionItems.length === 1) sheet.current?.close();
+                      item.onRemove?.();
+                    }}>✕</button>
+                </div>
+              )) : <MapLegend states={stateLegend} zones={zoneLegend.map(item => ({
+                ...item,
+                onClick: item.onClick && (() => { sheet.current?.close(); item.onClick?.(); }),
+              }))} />}
+            </div>
+          </div>
+        </dialog>
       </div>
 
       {tip && <SeatTooltip text={tip.text} x={tip.x} y={tip.y} bottom={tip.bottom} />}

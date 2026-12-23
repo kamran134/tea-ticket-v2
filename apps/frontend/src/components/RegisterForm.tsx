@@ -629,6 +629,7 @@ export function RegisterForm({ slug }: Props) {
                           {line.tableNumber !== undefined && (
                             <span className="text-gray-400"> · {t('register.tableLine', { number: line.tableNumber })}</span>
                           )}
+                          {line.rowNumber && <span> · {t('seatPicker.row', { row: line.rowNumber })}</span>}
                           {line.seatLabel && (
                             <span className="text-gray-400"> · {t('register.seatLine', { number: line.seatLabel })}</span>
                           )}

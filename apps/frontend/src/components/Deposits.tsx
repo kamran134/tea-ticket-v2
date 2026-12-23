@@ -33,10 +33,10 @@ function useLabels() {
 }
 export function useDepositDescription() {
   const labels = useLabels();
-  return (zone: Zone) => {
+  return (zone: Zone, separator = ' · ') => {
     if (!zone.depositMode || zone.depositMode === 'NONE') return '';
     const unit = labels[zone.depositMode === 'PERSON' ? 1 : 2];
-    return ` · ${labels[0]}: ${zone.depositAmount} ₼ ${unit}${zone.depositNote ? ' · ' + zone.depositNote : ''}`;
+    return `${separator}${labels[0]}: ${zone.depositAmount} ₼ ${unit}${zone.depositNote ? ' · ' + zone.depositNote : ''}`;
   };
 }
 export function DepositLabel({ zone, count = 1 }: { zone: Zone; count?: number }) {
