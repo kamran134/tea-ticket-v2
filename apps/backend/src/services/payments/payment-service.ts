@@ -158,6 +158,15 @@ export class PaymentService {
     const startedAt = Date.now();
     const holdUntil = this.holdForPayment(tickets, startedAt);
 
+    return this.startPayment(checkoutId, amount, holdUntil, tickets);
+  }
+
+  async createGiftPayment(order: { id: string; price: Prisma.Decimal }) {
+    const deadline = new Date(Date.now() + this.deps.provider.sessionLifetimeMs + PAYMENT_SESSION_MARGIN_MS);
+    return this.startPayment(order.id, formatAmount(order.price), deadline, []);
+  }
+
+  private async startPayment(checkoutId: string, amount: string, holdUntil: Date, tickets: { id: string }[]): Promise<CreatePaymentOutcome> {
     const idempotencyKey = `checkout:${checkoutId}:${randomBytes(8).toString('hex')}`;
     const returnToken = randomBytes(24).toString('hex');
 
@@ -246,7 +255,7 @@ export class PaymentService {
     }
 
     const frontendUrl = process.env.PUBLIC_FRONTEND_URL ?? process.env.PUBLIC_APP_URL ?? 'http://localhost:5173';
-    const url = new URL(`${frontendUrl}/ticket`);
+    const url = new URL(payment.checkoutId.startsWith('gift_') ? '/gift-cards' : '/ticket', frontendUrl);
     url.searchParams.set('id', payment.checkoutId);
     url.searchParams.set('paymentId', payment.id);
     url.searchParams.set('returnToken', returnToken);
@@ -567,6 +576,27 @@ export class PaymentService {
     paymentId: string,
     paidAt: string | null,
   ): Promise<void> {
+    if (checkoutId.startsWith('gift_')) {
+      const issuedAt = new Date();
+      const order = await tx.giftOrder.findUniqueOrThrow({ where: { id: checkoutId } });
+      if (order.issuedAt) return;
+      // Relative expiry, like a fixed date, includes the entire last calendar day in Baku (UTC+4).
+      const day = 86_400_000;
+      const offset = 4 * 3_600_000;
+      const until = order.days
+        ? new Date((Math.floor((issuedAt.getTime() + offset) / day) + order.days + 1) * day - offset - 1)
+        : order.until;
+      if (!until || until <= issuedAt) {
+        await tx.payment.update({ where: { id: paymentId }, data: { status: 'REQUIRES_REVIEW', paidAt: issuedAt, failureCode: 'GIFT_EXPIRED' } });
+        return;
+      }
+      const code = 'GIFT-' + randomBytes(6).toString('hex').toUpperCase().match(/.{4}/g)!.join('-');
+      const issued = await tx.giftOrder.updateMany({ where: { id: checkoutId, issuedAt: null }, data: { issuedAt, until, code } });
+      if (!issued.count) return;
+      await tx.payment.update({ where: { id: paymentId }, data: { status: 'SUCCEEDED', paidAt: issuedAt } });
+      await tx.emailJob.create({ data: { type: 'GIFT_CERTIFICATE', checkoutId, recipient: order.email, status: 'PENDING' } });
+      return;
+    }
     const tickets = await tx.ticket.findMany({
       where: {
         OR: [{ id: checkoutId }, { groupId: checkoutId }],

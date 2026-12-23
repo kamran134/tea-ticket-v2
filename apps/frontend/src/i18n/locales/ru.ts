@@ -28,6 +28,7 @@ const ru = {
     about: 'О нас — Tickets Bir Manat',
   },
   header: {
+    gifts: 'Подарочный сертификат',
     events: 'Наши мероприятия',
     about: 'О нас',
     whatsapp: 'WhatsApp',
@@ -224,6 +225,7 @@ const ru = {
     emptyHint: 'Нажмите на свободное место на схеме',
     legend: 'Обозначения',
     resetZoom: 'Сбросить масштаб',
+    fullHall: 'Весь зал',
     zoomIn: 'Приблизить',
     zoomOut: 'Отдалить',
     loadError: 'Не удалось загрузить схему мест.',

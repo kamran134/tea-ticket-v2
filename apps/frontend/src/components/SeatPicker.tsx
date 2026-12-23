@@ -15,7 +15,7 @@ export function SeatPicker({ seats, selectedSeatIds, onToggle }: Props) {
     const sections = [...new Set(seats.map(s => s.sectionIndex))].sort((a, b) => a - b);
     const rows = [...new Set(seats.map(s => s.row))].sort((a, b) => a - b);
     return rows.map(row => ({
-      row,
+      row: seats.find(s => s.row === row)?.rowNumber ?? row,
       sections: sections.map(si => ({
         sectionIndex: si,
         seats: seats

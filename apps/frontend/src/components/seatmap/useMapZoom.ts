@@ -24,9 +24,10 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
   const pendingScroll = useRef<{ left: number; top: number } | null>(null);
   const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
 
+  const minZoom = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? INITIAL_ZOOM : MIN_ZOOM;
   const applyZoom = useCallback((next: number, origin?: PinchOrigin) => {
     const prev = zoomRef.current;
-    const clamped = clampZoom(next);
+    const clamped = Math.max(minZoom, clampZoom(next));
     if (Math.abs(clamped - prev) < 0.001) return;
 
     const el = scrollRef.current;
@@ -35,13 +36,14 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
       const ox = origin ? origin.x - rect.left : rect.width / 2;
       const oy = origin ? origin.y - rect.top : rect.height / 2;
       const ratio = clamped / prev;
+      const content = el.firstElementChild?.getBoundingClientRect();
       pendingScroll.current = {
-        left: (el.scrollLeft + ox) * ratio - ox,
-        top: (el.scrollTop + oy) * ratio - oy,
+        left: content ? (rect.left + ox - content.left) * ratio - ox : (el.scrollLeft + ox) * ratio - ox,
+        top: content ? (rect.top + oy - content.top) * ratio - oy : (el.scrollTop + oy) * ratio - oy,
       };
     }
     setZoom(clamped);
-  }, [scrollRef]);
+  }, [scrollRef, minZoom]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -54,6 +56,7 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
 
   const zoomIn = useCallback(() => applyZoom(stepIn(zoomRef.current)), [applyZoom]);
   const zoomOut = useCallback(() => applyZoom(stepOut(zoomRef.current)), [applyZoom]);
+  const zoomAt = useCallback((x: number, y: number) => applyZoom(zoomRef.current * 1.75, { x, y }), [applyZoom]);
   const resetZoom = useCallback(() => {
     pendingScroll.current = { left: 0, top: 0 };
     setZoom(INITIAL_ZOOM);
@@ -111,9 +114,10 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
     zoom,
     zoomIn,
     zoomOut,
+    zoomAt,
     resetZoom,
     canZoomIn: zoom < MAX_ZOOM - 0.001,
-    canZoomOut: zoom > MIN_ZOOM + 0.001,
+    canZoomOut: zoom > minZoom + 0.001,
     canReset: zoom !== INITIAL_ZOOM,
   };
 }

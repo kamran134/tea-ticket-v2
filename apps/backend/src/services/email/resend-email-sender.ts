@@ -28,13 +28,13 @@ export class ResendEmailSender implements TicketEmailSender {
           html: input.html,
           text: input.text,
           replyTo: input.replyTo ?? this.replyTo,
-          tags: [{ name: 'type', value: 'ticket-confirmed' }],
+          tags: [{ name: 'type', value: input.qrPng ? 'ticket-confirmed' : 'gift-certificate' }],
           attachments: [
-            {
+            ...(input.qrPng ? [{
               filename: 'ticket-qr.png',
               content: input.qrPng,
               contentId: 'ticket-qr',
-            },
+            }] : []),
             ...(input.ticketPdf
               ? [{ filename: input.ticketPdf.filename, content: input.ticketPdf.content }]
               : []),

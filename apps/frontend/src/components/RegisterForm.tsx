@@ -1,3 +1,4 @@
+import { DepositDialog, depositTerms, useDepositDescription } from './Deposits';
 import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +45,7 @@ function isPastEvent(venue: Venue): boolean {
 }
 
 export function RegisterForm({ slug }: Props) {
+  const depositDescription = useDepositDescription();
   const { t, i18n } = useTranslation();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [venueNotFound, setVenueNotFound] = useState(false);
@@ -177,10 +179,7 @@ export function RegisterForm({ slug }: Props) {
     if (!venue || cart.length === 0) {
       setQuote(null);
       setPromoLoading(false);
-      if (cart.length === 0) {
-        setAppliedCode(null);
-        setPromoError('');
-      }
+      if (cart.length === 0) setPromoError('');
       return;
     }
     const venueId = venue.id;
@@ -222,7 +221,22 @@ export function RegisterForm({ slug }: Props) {
     tickets: t('register.tickets', { count }),
   });
 
+  const [depositOpen, setDepositOpen] = useState(false);
   const toggleSeat = (zone: Zone, seat: Seat, table?: ZoneTable) => {
+    if (table && zone.depositMode === 'WHOLE') {
+      const chairs = table.seats ?? [];
+      if (chairs.length !== table.chairCount || chairs.some(s => s.occupied)) {
+        setError(t('errors.seatsAlreadyBooked'));
+        setQuantityModalTable(null);
+        return;
+      }
+      setCart(prev => {
+        const rest = prev.filter(line => line.tableId !== table.id);
+        return prev.some(line => line.seatId === seat.id) ? rest :
+          chairs.reduce((acc, chair) => toggleSeatInCart(acc, zone, chair, table), rest);
+      });
+      return;
+    }
     setCart(prev => toggleSeatInCart(prev, zone, seat, table));
   };
 
@@ -242,7 +256,11 @@ export function RegisterForm({ slug }: Props) {
       .filter(l => l.quantity > 0));
   };
 
-  const removeLine = (key: string) => setCart(prev => prev.filter(l => l.key !== key));
+  const removeLine = (key: string) => setCart(prev => {
+    const line = prev.find(l => l.key === key);
+    if (line?.tableId && zoneById.get(line.zoneId)?.depositMode === 'WHOLE') return prev.filter(l => l.tableId !== line.tableId);
+    return prev.filter(l => l.key !== key);
+  });
 
   const admissionQuantity = admissionZone ? (cartQuantityByZone[admissionZone.id] ?? 0) : 0;
   const admissionAvailable = admissionZone?.available ?? 0;
@@ -290,13 +308,15 @@ export function RegisterForm({ slug }: Props) {
     closeGridMap();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!venue || cart.length === 0) return;
     if (!consent) {
       setConsentMissing(true);
       return;
     }
+    const deposits = depositTerms(zones, cart);
+    if (e && Object.keys(deposits).length) { setDepositOpen(true); return; }
     setError('');
     setLoading(true);
     if (venue.generalAdmission) trackAddToCart(venue.slug);
@@ -311,7 +331,9 @@ export function RegisterForm({ slug }: Props) {
           ];
           const nextCart = pruneOccupiedSeats(cart, occupied);
           if (nextCart.length !== cart.length) {
-            setCart(nextCart);
+            const broken = new Set(cart.filter(line => line.tableId && zoneById.get(line.zoneId)?.depositMode === 'WHOLE' &&
+              line.seatId && occupied.includes(line.seatId)).map(line => line.tableId));
+            setCart(nextCart.filter(line => !broken.has(line.tableId)));
             const removed = cart.length - nextCart.length;
             setError(t(removed > 1 ? 'errors.seatsAlreadyBooked' : 'errors.seatAlreadyBooked'));
             setLoading(false);
@@ -327,6 +349,7 @@ export function RegisterForm({ slug }: Props) {
             t('register.guestPlaceholder', { number: i + 1 }),
           );
       const result = await api.register({
+        deposits,
         name: name.trim(),
         phone: (phone ?? '').trim(),
         email: email.trim(),
@@ -606,6 +629,7 @@ export function RegisterForm({ slug }: Props) {
                           {line.tableNumber !== undefined && (
                             <span className="text-gray-400"> · {t('register.tableLine', { number: line.tableNumber })}</span>
                           )}
+                          {line.rowNumber && <span> · {t('seatPicker.row', { row: line.rowNumber })}</span>}
                           {line.seatLabel && (
                             <span className="text-gray-400"> · {t('register.seatLine', { number: line.seatLabel })}</span>
                           )}
@@ -750,8 +774,7 @@ export function RegisterForm({ slug }: Props) {
               </div>
             )}
 
-            {cartTotal > 0 && (
-              <PromoCodeField
+            <PromoCodeField
                 id="promo-code"
                 testId="promo-code"
                 applyTestId="promo-apply"
@@ -765,7 +788,6 @@ export function RegisterForm({ slug }: Props) {
                 onApply={applyPromo}
                 onClear={clearPromo}
               />
-            )}
 
             {cartTotal > 0 && (
               <div className="p-4 bg-brand/10 border border-brand/30 rounded-xl space-y-1">
@@ -836,7 +858,7 @@ export function RegisterForm({ slug }: Props) {
               type="submit"
               data-testid="register-submit"
               disabled={loading || promoLoading || !canSubmit}
-              className="w-full py-3 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover disabled:opacity-50 transition-colors"
+              className="w-full py-3 bg-green-600 text-white rounded-xl font-semibold hover:bg-green-700 disabled:opacity-50 transition-colors"
             >
               <span data-testid="cart-checkout">
                 {loading ? t('register.buying') : t('register.buy')}
@@ -847,9 +869,11 @@ export function RegisterForm({ slug }: Props) {
       </div>
       </div>
 
+      {depositOpen && <DepositDialog zones={zones} cart={cart} close={() => setDepositOpen(false)}
+        confirm={() => { setDepositOpen(false); void handleSubmit(); }} />}
       {quantityModalZone && (
         <QuantityModal
-          title={quantityModalZone.name}
+          title={quantityModalZone.name + depositDescription(quantityModalZone)}
           price={quantityModalZone.price}
           currency={currency}
           quantity={cartQuantityByZone[quantityModalZone.id] ?? 0}
@@ -861,7 +885,7 @@ export function RegisterForm({ slug }: Props) {
 
       {quantityModalTable && (
         <TableSeatPicker
-          zoneName={quantityModalTable.zone.name}
+          zoneName={quantityModalTable.zone.name + depositDescription(quantityModalTable.zone)}
           table={quantityModalTable.table}
           seats={quantityModalTable.table.seats ?? []}
           selectedSeatIds={cartSeatIds}

@@ -13,6 +13,7 @@ import { venuesRouter } from './routes/venues';
 import { zonesRouter } from './routes/zones';
 import { gridTemplatesRouter } from './routes/grid-templates';
 import { promoCodesRouter } from './routes/promo-codes';
+import { giftRouter } from './routes/gifts';
 import { paymentsRouter } from './routes/payments';
 import { createWebhookHandler } from './routes/webhooks';
 import { createResendWebhookHandler } from './routes/resend-webhooks';
@@ -137,6 +138,7 @@ export function createApp(options?: {
   app.use('/api/zones', zonesRouter);
   app.use('/api/grid-templates', gridTemplatesRouter);
   app.use('/api/promo-codes', promoCodesRouter);
+  app.use('/api/gifts', giftRouter(paymentService, emailRuntime.config.enabled || !!options?.emailSender || providerConfig.provider === 'mock'));
   app.use('/api/payments', paymentsRouter(paymentService, metaConversions));
   app.use('/api/seo', seoRouter);
   app.use('/buy', buyRouter);

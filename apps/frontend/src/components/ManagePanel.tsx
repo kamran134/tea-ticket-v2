@@ -1,3 +1,4 @@
+import { GiftsTab } from './admin/GiftsTab';
 import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { api, ApiError } from '../services/api';
@@ -51,7 +52,7 @@ type PendingConfirm = {
   danger?: boolean;
 };
 
-type Tab = 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit';
+type Tab = 'gifts' | 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit';
 
 const AGE_RATING_OPTIONS = ['', '0+', '6+', '12+', '16+', '18+'] as const;
 
@@ -59,6 +60,7 @@ const TABS: { id: Tab; label: string; permission: PermissionCode }[] = [
   { id: 'venues', label: 'Мероприятия', permission: 'events.view' },
   { id: 'gridmap', label: 'Схема', permission: 'events.edit' },
   { id: 'tickets', label: 'Билеты', permission: 'tickets.view' },
+  { id: 'gifts', label: 'Сертификаты', permission: 'events.view' },
   { id: 'promos', label: 'Промокоды', permission: 'events.view' },
   { id: 'stats', label: 'Статистика', permission: 'stats.view' },
   { id: 'users', label: 'Пользователи', permission: 'users.view' },
@@ -361,6 +363,11 @@ export function ManagePanel() {
 
   // Venues
   const [venues, setVenues] = useState<Venue[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [step, setStep] = useState(0);
+  const [savingEvent, setSavingEvent] = useState(false);
+  const [poster, setPoster] = useState<File>();
+  const [venueSearch, setVenueSearch] = useState('');
   const [newVenueName, setNewVenueName] = useState('');
   const [newVenueDate, setNewVenueDate] = useState('');
   const [newVenueTime, setNewVenueTime] = useState('');
@@ -470,13 +477,17 @@ export function ManagePanel() {
       toast.error(EVENT_SLOT_RANGE_ERROR);
       return;
     }
+    if (!newVenueName.trim() || savingEvent) return;
+    if (step < 2) { setStep(step + 1); return; }
     const admission = generalAdmissionPayload(newVenueAdmission);
     if (!admission.ok) {
       toast.error(admission.error);
       return;
     }
     try {
+      setSavingEvent(true);
       const venue = await api.createVenue({
+        active: !canEditEvents,
         name: newVenueName.trim(),
         soon: newVenueSoon,
         salesDisabled: newVenueSalesDisabled,
@@ -488,6 +499,15 @@ export function ManagePanel() {
         ...venuePlacePayload(newVenuePlace),
       });
       setVenues(v => [venue, ...v]);
+      if (poster && canEditEvents) await uploadPoster(venue.id, poster);
+      setPoster(undefined);
+      setVenueSearch('');
+      setStep(0);
+      setCreating(false);
+      if (canEditEvents && !newVenueSalesDisabled && !newVenueAdmission.enabled) {
+        setSelectedVenueId(venue.id);
+        setTab('gridmap');
+      }
       setNewVenueName('');
       setNewVenueDate('');
       setNewVenueTime('');
@@ -501,10 +521,10 @@ export function ManagePanel() {
       setNewVenueSlug('');
       setSlugManuallyEdited(false);
       setSlugStatus('idle');
-      toast.success('Мероприятие создано');
+      toast.success(canEditEvents ? 'Черновик сохранён' : 'Мероприятие создано');
     } catch (err) {
       toast.error(errMsg(err));
-    }
+    } finally { setSavingEvent(false); }
   };
 
   const startEditVenue = (v: Venue) => {
@@ -778,7 +798,7 @@ export function ManagePanel() {
     return order.map(key => ({ key, tickets: byKey.get(key)! }));
   }, [displayedTickets]);
 
-  const visibleTabs = TABS.filter(t => auth.can(t.permission));
+  const visibleTabs = TABS.filter(t => auth.can(t.permission) && (t.id !== 'gifts' || auth.admin?.isSuperAdmin));
   const visibleTabIds = visibleTabs.map(t => t.id).join(',');
 
   useEffect(() => {
@@ -810,10 +830,10 @@ export function ManagePanel() {
   return (
     <AdminLoginGate auth={auth} title="Управление">
     <div className="app-bg">
-      <div className="max-w-2xl mx-auto p-4 space-y-4">
-        <div className="flex justify-between items-center">
+      <div className="lg:ml-60"><div className="max-w-6xl mx-auto p-4 sm:p-7 space-y-5">
+        <div className="flex flex-wrap justify-between items-center gap-3">
           <div>
-            <h1 className="text-xl font-bold text-gray-800">Управление</h1>
+            <h1 className="text-2xl font-bold text-gray-800">{visibleTabs.find(t => t.id === tab)?.label ?? 'Управление'}</h1>
             {auth.admin && (
               <div className="text-xs text-gray-400 mt-0.5">
                 {auth.admin.name} · {auth.admin.role.name}
@@ -848,15 +868,16 @@ export function ManagePanel() {
         ) : (
           <>
         {/* Tabs */}
-        <div className="flex border-b border-gray-200 overflow-x-auto">
+        <nav aria-label="Разделы управления" className="flex gap-1 overflow-x-auto rounded-xl bg-[#21192e] p-2 lg:fixed lg:inset-y-0 lg:left-0 lg:w-60 lg:flex-col lg:rounded-none lg:p-4 lg:!mt-0 lg:overflow-y-auto">
+          <a href="/" className="hidden lg:block text-[#ffca79] font-bold tracking-widest text-sm px-3 py-6">BIR MANAT BAND</a>
           {visibleTabs.map(t => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
+              className={`px-4 py-3 text-left rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 tab === t.id
-                  ? 'border-brand text-brand'
-                  : 'border-transparent text-gray-500 hover:text-gray-700'
+                  ? 'bg-[#ffca79] text-[#21192e]'
+                  : 'text-white hover:bg-white/10'
               }`}
             >
               {t.label}
@@ -867,14 +888,29 @@ export function ManagePanel() {
               )}
             </button>
           ))}
-        </div>
+        </nav>
+        {tab === 'gifts' && auth.admin?.isSuperAdmin && <GiftsTab />}
 
         {/* VENUES TAB */}
         {tab === 'venues' && (
           <div className="space-y-4">
-            {canCreateEvents && (
-            <form onSubmit={createVenue} className="bg-white rounded-2xl shadow-sm p-4 space-y-3">
-              <h2 className="font-semibold text-gray-800">Новое мероприятие</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <input className="flex-1 border rounded-xl p-3 min-w-0" placeholder="Найти концерт или площадку" value={venueSearch} onChange={e => setVenueSearch(e.target.value)}/>
+              {canCreateEvents && <button className="bg-brand text-neutral-950 px-5 py-3 rounded-xl font-semibold" onClick={() => setCreating(!creating)}>
+                {creating ? 'Свернуть' : newVenueName ? 'Продолжить создание' : '+ Новое мероприятие'}
+              </button>}
+            </div>
+            {canCreateEvents && creating && (
+            <form onSubmit={createVenue} className="bg-white rounded-2xl shadow-sm p-5 sm:p-7 space-y-5">
+              <div className="grid grid-cols-3 gap-2">
+                {['Основное', 'Описание', 'Продажи'].map((title,i) =>
+                  <button type="button" key={title} disabled={i > step} onClick={() => setStep(i)}
+                    className={'py-3 text-xs sm:text-sm font-semibold border-b-2 ' + (step === i ? 'border-brand' : 'border-gray-200 text-gray-400')}>
+                    {i+1} · {title}
+                  </button>)}
+              </div>
+              {step === 0 && <>
+              <h2 className="font-bold">Когда и где пройдёт мероприятие?</h2>
               <input
                 type="text"
                 placeholder="Название"
@@ -893,27 +929,8 @@ export function ManagePanel() {
                     if (e.target.checked) setNewVenueShortId(createShortId());
                   }}
                 />
-                SOON: дата и место пока неизвестны
+                Анонс без даты и места
               </label>
-              <label className="flex items-start gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 mt-0.5"
-                  checked={newVenueSalesDisabled}
-                  onChange={e => setNewVenueSalesDisabled(e.target.checked)}
-                />
-                <span>
-                  Без продажи билетов: только описание и контакты заведения
-                  <span className="block text-xs text-gray-400">
-                    Билеты продаёт само заведение. Схема зала, корзина и цены на странице не показываются — укажите контакты в описании.
-                  </span>
-                </span>
-              </label>
-              <GeneralAdmissionFields
-                value={newVenueAdmission}
-                onChange={setNewVenueAdmission}
-                currency="₼"
-              />
               <VenueDateTimeFields
                 date={newVenueDate}
                 time={newVenueTime}
@@ -924,6 +941,12 @@ export function ManagePanel() {
                 disabled={newVenueSoon}
               />
               <VenuePlaceFields value={newVenuePlace} onChange={setNewVenuePlace} />
+              </>}
+              {step === 1 && <>
+              {canEditEvents && <label className="block text-sm">Афиша
+                <input className="block mt-2 max-w-full" type="file" accept="image/*" onChange={e => setPoster(e.target.files?.[0])}/>
+                {poster && <span>{poster.name}</span>}
+              </label>}
               <VenueDescriptionFields
                 value={newVenueDescriptions}
                 onChange={setNewVenueDescriptions}
@@ -965,18 +988,31 @@ export function ManagePanel() {
                   <p className="text-xs text-red-600 mt-1">Уже занят, выберите другой</p>
                 )}
               </div>
-              <button
-                type="submit"
-                disabled={slugStatus === 'taken'}
-                className="w-full py-2 bg-brand text-neutral-950 rounded-xl font-semibold hover:bg-brand-hover transition-colors disabled:opacity-50"
-              >
-                Создать
-              </button>
-            </form>
-            )}
+              </>}
+              {step === 2 && <>
+                <h2 className="font-bold">Как будут продаваться билеты?</h2>
+                {['С выбором мест на схеме зала', 'Без выбора мест · только количество', 'Через заведение · только описание и контакты'].map((label,i) =>
+                  <label key={i} className="flex items-center gap-3 border rounded-xl p-4 cursor-pointer has-[:checked]:border-brand">
+                    <input type="radio" name="format" checked={(newVenueSalesDisabled ? 2 : newVenueAdmission.enabled ? 1 : 0) === i}
+                      onChange={() => { setNewVenueSalesDisabled(i === 2); setNewVenueAdmission({...newVenueAdmission, enabled:i === 1}); }}/>
+                    {label}
+                  </label>)}
+                <GeneralAdmissionFields hideToggle value={newVenueAdmission} onChange={setNewVenueAdmission} currency="₼"/>
+                <div className="bg-gray-50 rounded-xl p-4 text-sm">
+                  <strong>{newVenueName}</strong> · {newVenueSoon ? 'Скоро' : newVenueDate + ' ' + newVenueTime} {newVenuePlace.name && ' · ' + newVenuePlace.name}
+                  {canEditEvents && <p className="mt-2">Сначала сохраним мероприятие скрытым. После проверки настроек его можно опубликовать.</p>}
+                </div>
+              </>}
+              <div className="flex gap-3 justify-end">
+                {step > 0 && <button type="button" onClick={() => setStep(step-1)}>Назад</button>}
+                <button type="submit" disabled={savingEvent || (step > 0 && slugStatus === 'taken')} className="px-5 py-3 bg-brand text-neutral-950 rounded-xl font-semibold disabled:opacity-50">
+                  {step < 2 ? 'Далее →' : !canEditEvents ? 'Создать' : newVenueSalesDisabled || newVenueAdmission.enabled ? 'Сохранить черновик' : 'Сохранить и настроить зал →'}
+                </button>
+              </div>
+            </form>)}
 
-            <div className="space-y-2">
-              {venues.map(v => (
+            <div className="space-y-3">
+              {venues.filter(v => [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => (
                 <div key={v.id} className="bg-white rounded-xl shadow-sm p-4">
                   <div className="flex justify-between items-start gap-3">
                     <div className="flex gap-3 min-w-0">
@@ -1146,6 +1182,9 @@ export function ManagePanel() {
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 ml-4 shrink-0">
+                      {auth.can('tickets.view') && <button className="text-xs hover:underline" onClick={() => { setFilterVenueId(v.id); setTab('tickets'); }}>Билеты</button>}
+                      {canEditEvents && ownsVenue(v.id) && !v.generalAdmission && !v.salesDisabled &&
+                        <button className="text-xs hover:underline" onClick={() => { setSelectedVenueId(v.id); setTab('gridmap'); }}>Схема и цены</button>}
                       {v.active && (
                         <button
                           onClick={() => copyRegistrationLink(v.slug)}
@@ -1188,7 +1227,7 @@ export function ManagePanel() {
                           v.active ? 'text-gray-400 hover:text-red-500' : 'text-brand'
                         }`}
                       >
-                        {v.active ? 'Скрыть' : 'Активировать'}
+                        {v.active ? 'Скрыть' : 'Опубликовать'}
                       </button>
                         </>
                       )}
@@ -1280,6 +1319,7 @@ export function ManagePanel() {
                           <div className="font-semibold text-gray-800">{t.name}</div>
                           <div className="text-sm text-gray-500">
                             {t.phone}{t.email && ` · ${t.email}`} · {t.zoneName}
+                            {t.depositInfo && <span className="block">{t.depositInfo}</span>}
                             {t.tableNumber != null && t.seatNumber != null
                               ? ` · ${t.tableNumber}/${t.seatNumber}`
                               : t.seatNumber != null ? ` · ${t.seatNumber}` : ''}
@@ -1415,6 +1455,7 @@ export function ManagePanel() {
                               <div className="text-gray-700 font-medium">{t.name}</div>
                               <div className="text-gray-400 text-xs">
                                 {t.zoneName}
+                                {t.depositInfo && <span className="block">{t.depositInfo}</span>}
                                 {t.tableNumber != null && t.seatNumber != null
                                   ? ` · ${t.tableNumber}/${t.seatNumber}`
                                   : t.seatNumber != null ? ` · ${t.seatNumber}` : ''}
@@ -1504,6 +1545,10 @@ export function ManagePanel() {
               ))}
             </select>
 
+            {selectedVenue && !selectedVenue.active && <div className="flex flex-wrap justify-between gap-3 p-3 rounded-lg bg-white">
+              <span>Черновик · перед публикацией сохраните схему</span>
+              <button className="font-semibold" onClick={() => void toggleVenueActive(selectedVenue.id, true)}>Опубликовать</button>
+            </div>}
             {selectedVenue?.generalAdmission && (
               <p className="text-sm text-gray-500 text-center py-8 bg-white rounded-2xl shadow-sm px-4">
                 У этого мероприятия продажа без выбора мест — схема зала не используется.
@@ -1573,6 +1618,7 @@ export function ManagePanel() {
           onCancel={() => setPendingConfirm(null)}
         />
       )}
+    </div>
     </div>
     </AdminLoginGate>
   );

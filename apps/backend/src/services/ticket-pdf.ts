@@ -9,6 +9,7 @@ const TIME_ZONE = 'Asia/Baku';
 export interface TicketPdfGuest {
   name: string;
   zoneName: string;
+  depositInfo?: string | null;
   seatNumber: number | null;
   tableNumber: number | null;
   status: TicketStatus;
@@ -61,6 +62,7 @@ export async function loadTicketPdfData(
     guests: tickets.map(t => ({
       name: t.name,
       zoneName: t.zoneName,
+      depositInfo: t.depositInfo,
       status: t.status,
       ...placeFields(t),
     })),
@@ -206,7 +208,7 @@ export async function renderTicketPdf(data: TicketPdfData): Promise<Buffer> {
   const infoWidth = width - statusWidth - 12;
   data.guests.forEach((guest, index) => {
     const name = `${index + 1}. ${guest.name}`;
-    const place = guestPlace(guest);
+    const place = [guestPlace(guest), guest.depositInfo].filter(Boolean).join('\n');
     doc.font(FONT_BOLD).fontSize(11);
     const nameHeight = doc.heightOfString(name, { width: infoWidth });
     doc.font(FONT_REGULAR).fontSize(9);

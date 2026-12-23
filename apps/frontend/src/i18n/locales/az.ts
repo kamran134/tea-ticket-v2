@@ -28,6 +28,7 @@ const az = {
     about: 'Haqqımızda — Tickets Bir Manat',
   },
   header: {
+    gifts: 'Hədiyyə sertifikatı',
     events: 'Tədbirlərimiz',
     about: 'Haqqımızda',
     whatsapp: 'WhatsApp',
@@ -220,6 +221,7 @@ const az = {
     emptyHint: 'Sxemdə boş yerə toxunun',
     legend: 'İşarələr',
     resetZoom: 'Miqyası sıfırla',
+    fullHall: 'Bütün zal',
     zoomIn: 'Yaxınlaşdır',
     zoomOut: 'Uzaqlaşdır',
     loadError: 'Oturacaq sxemi yüklənmədi.',

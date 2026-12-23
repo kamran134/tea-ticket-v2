@@ -8,6 +8,7 @@ export interface CartLine {
   quantity: number;
   seatId?: string;
   seatLabel?: string;
+  rowNumber?: number;
   tableId?: string;
   tableNumber?: number;
   tableAvailable?: number;
@@ -16,7 +17,7 @@ export interface CartLine {
 export function toggleSeatInCart(
   prev: CartLine[],
   zone: { id: string; name: string; price: number },
-  seat: { id: string; number: number; occupied?: boolean },
+  seat: { id: string; number: number; rowNumber?: number; occupied?: boolean },
   table?: { id: string; number: number },
 ): CartLine[] {
   if (seat.occupied) return prev;
@@ -31,6 +32,7 @@ export function toggleSeatInCart(
     price: zone.price,
     quantity: 1,
     seatId: seat.id,
+    rowNumber: seat.rowNumber,
     seatLabel: String(seat.number),
     tableId: table?.id,
     tableNumber: table?.number,

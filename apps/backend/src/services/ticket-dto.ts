@@ -1,11 +1,11 @@
 import { chairNumberFromSeat } from './tableSeats';
 
 export const TICKET_PLACE_INCLUDE = {
-  seat: { select: { number: true, posInSection: true, tableId: true } },
+  seat: { select: { number: true, numberInRow: true, posInSection: true, tableId: true } },
   table: { select: { number: true } },
 } as const;
 
-type PlaceSeat = { number: number; posInSection: number; tableId: string | null };
+type PlaceSeat = { numberInRow?: number | null; number: number; posInSection: number; tableId: string | null };
 type PlaceTable = { number: number };
 
 export function placeFields(ticket: {

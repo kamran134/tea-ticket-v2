@@ -1,3 +1,4 @@
+import { DepositFields, noDeposit } from './Deposits';
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { api } from '../services/api';
 import type { Venue, Zone, ZoneTable, ZoneType, TableShape, GridLayout, GridCellState, GridTemplateSummary, GridTemplateZoneSlot } from '../types';
@@ -164,6 +165,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
   const auth = useAdminAuth();
   const canDeleteTemplates = auth.can('events.delete');
   const initial = venue.gridLayout;
+  const [rowNumbering, setRowNumbering] = useState(initial?.rowNumbering ?? false);
   const currency = venue.currency;
 
   const [rows, setRows] = useState(initial?.rows ?? 10);
@@ -183,6 +185,8 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
 
   // Zone creation form
   const [showZoneForm, setShowZoneForm] = useState(false);
+  const [newDeposit, setNewDeposit] = useState(noDeposit);
+  const [editDeposit, setEditDeposit] = useState(noDeposit);
   const [newZoneName, setNewZoneName] = useState('');
   const [newZonePrice, setNewZonePrice] = useState('');
   const [newZoneColor, setNewZoneColor] = useState(ZONE_COLORS[0]);
@@ -384,6 +388,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
 
   const resetZoneForm = () => {
     setNewZoneName('');
+    setNewDeposit(noDeposit);
     setNewZonePrice('');
     setNewZoneType('SEATED');
     setNewZoneCapacity('');
@@ -403,6 +408,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         venueId: venue.id,
         name: newZoneName.trim(),
         price: Number(newZonePrice),
+        ...newDeposit,
         capacity: newZoneType === 'GENERAL' ? Number(newZoneCapacity) : 1,
         sortOrder: zones.length,
         type: newZoneType,
@@ -435,6 +441,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
   }, []);
 
   const startEditZone = (zone: Zone) => {
+    setEditDeposit({ depositMode: zone.depositMode ?? 'NONE', depositAmount: zone.depositAmount ?? 0, depositNote: zone.depositNote ?? '' });
     setEditingZoneId(zone.id);
     setEditZoneName(zone.name);
     setEditZonePrice(String(zone.price));
@@ -451,6 +458,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
       const updated = await api.updateZone(zone.id, {
         name: editZoneName.trim(),
         price: Number(editZonePrice),
+        ...editDeposit,
         color: editZoneColor,
         ...(zone.type === 'GENERAL' && editZoneCapacity && { capacity: Number(editZoneCapacity) }),
         ...(zone.type === 'TABLE' && editZoneTableChairs && { tableChairs: Number(editZoneTableChairs) }),
@@ -703,6 +711,16 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     });
   };
 
+  const rowPreview = useMemo(() => {
+    if (!rowNumbering) return null;
+    let rowNumber = 0;
+    return cells.map(line => {
+      let number = 0;
+      const numbers = line.map(id => zoneById.get(id)?.zone.type === 'SEATED' ? ++number : null);
+      return { numbers, label: number ? ++rowNumber : null };
+    });
+  }, [rowNumbering, cells, zoneById]);
+
   const save = async () => {
     if (nonSolidTableZoneNames.length > 0) {
       toast.error(`Стол должен быть сплошным прямоугольником: ${nonSolidTableZoneNames.join(', ')}`);
@@ -712,7 +730,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     try {
       const layout: GridLayout & {
         tableNumbers?: { zoneId: string; row: number; col: number; number: number }[];
-      } = { rows, cols, cells };
+      } = { rows, cols, cells, rowNumbering };
       if (numbersReady) {
         const draft = numberDraftRef.current;
         layout.tableNumbers = tableBoxes.flatMap(({ zoneId, box }) => {
@@ -755,6 +773,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
           min="0"
         />
       </div>
+      <DepositFields value={editDeposit} change={setEditDeposit} table={zone.type === 'TABLE'} />
       {zone.type === 'GENERAL' && (
         <div>
           <label className="block text-xs text-gray-500 mb-1">Вместимость</label>
@@ -970,6 +989,15 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         </div>
       )}
 
+      {(!locked || rowNumbering) && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" disabled={locked} checked={rowNumbering}
+            onChange={e => setRowNumbering(e.target.checked)} />
+          <span>Нумеровать места по рядам
+            <span className="block text-xs text-gray-500">Ряды идут сверху вниз. В каждом ряду места идут слева направо с 1, без пропусков на проходах. Столы не учитываются.</span>
+          </span>
+        </label>
+      )}
       {/* Grid size controls */}
       {!locked && (
         <div className="flex items-center gap-2 flex-wrap">
@@ -1133,11 +1161,12 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
                   min="0"
                 />
               </div>
+              <DepositFields value={newDeposit} change={setNewDeposit} table={newZoneType === 'TABLE'} />
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Тип зоны</label>
                 <select
                   value={newZoneType}
-                  onChange={e => setNewZoneType(e.target.value as ZoneType)}
+                  onChange={e => { setNewZoneType(e.target.value as ZoneType); setNewDeposit(noDeposit); }}
                   className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
                 >
                   <option value="SEATED">Места на сетке</option>
@@ -1243,10 +1272,16 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         // Taken from cells, not the rows/cols inputs, so the track count can
         // never disagree with the cells actually rendered into it
         rows={cells.length}
-        cols={cells[0]?.length ?? 0}
+        cols={(cells[0]?.length ?? 0) + (rowPreview ? 2 : 0)}
         maxHeight={expanded ? '78vh' : '55vh'}
         onMouseLeave={() => { isDrawing.current = false; }}
       >
+        {rowPreview?.map(({ label }, r) => label && (
+          <span key={`row-${r}`} className="flex items-center justify-center text-xs text-gray-600"
+            style={{ gridRow: r + 1, gridColumn: `${cells[r].length + 1} / span 2` }}>
+            Ряд {label}
+          </span>
+        ))}
         {cells.map((row, r) =>
           row.map((cell, c) => {
             const isStage = cell === 'stage';
@@ -1276,7 +1311,8 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
                 }}
                 onMouseDown={() => handleCellMouseDown(r, c)}
                 onMouseEnter={() => handleCellMouseEnter(r, c)}
-              />
+                className="flex items-center justify-center text-xs font-semibold text-white"
+              >{rowPreview?.[r].numbers[c]}</div>
             );
           }),
         )}

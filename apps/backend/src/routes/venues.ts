@@ -1,3 +1,4 @@
+import { seatRows } from '../services/seatRows';
 import { Router } from 'express';
 import { Prisma, TicketStatus } from '@prisma/client';
 import multer from 'multer';
@@ -114,6 +115,7 @@ const placeFieldSchema = z
   .transform(v => (v == null ? v : v.trim() || null));
 
 const createVenueSchema = z.object({
+  active: z.boolean().optional(),
   name: z.string().min(1).max(200),
   // Required unless the event is announced as SOON (no date yet).
   date: z.string().datetime().optional(),
@@ -152,6 +154,7 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
       const created = await tx.venue.create({
         data: {
           name: parsed.data.name,
+          active: parsed.data.active ?? true,
           date,
           soon: parsed.data.soon === true,
           salesDisabled: parsed.data.salesDisabled === true,
@@ -310,6 +313,7 @@ const gridLayoutSchema = z.object({
   rows: z.number().int().min(1).max(100),
   cols: z.number().int().min(1).max(100),
   cells: z.array(z.array(z.string())),
+  rowNumbering: z.boolean().optional(),
   // Optional so a client that only moves the grid keeps auto-numbering.
   // When present, each entry is the venue number of the table whose
   // top-left cell is (row, col).
@@ -375,7 +379,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
   // generator (ZoneConfigurator) never appear in any gridLayout and must be
   // left untouched here.
   const previouslyGridZoneIds = new Set<string>();
-  const previousLayout = existingVenue.gridLayout as { cells?: string[][] } | null;
+  const previousLayout = existingVenue.gridLayout as { cells?: string[][]; rowNumbering?: boolean } | null;
   if (previousLayout?.cells) {
     for (const row of previousLayout.cells) {
       for (const cell of row) {
@@ -425,6 +429,8 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
 
   try {
     const result = await prisma.$transaction(async tx => {
+      const rowNumbering = parsed.data.rowNumbering ?? previousLayout?.rowNumbering ?? false;
+      const labels = rowNumbering ? seatRows(cells, seatedZoneIds) : null;
       for (const zoneId of seatedZoneIds) {
         const zone = zoneById.get(zoneId)!;
         const desired = new Set<string>();
@@ -455,6 +461,19 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
           await tx.seat.deleteMany({ where: { id: { in: toRemove.map(s => s.id) } } });
         }
 
+        for (const seat of existingSeats) {
+          if (!desired.has(`${seat.row}-${seat.posInSection}`)) continue;
+          const label = labels?.[seat.row][seat.posInSection];
+          if (seat.rowNumber == label?.rowNumber && seat.numberInRow == label?.numberInRow) continue;
+          if (seat.tickets.length) {
+            throw new GridConflictError('Нельзя менять ряд или номер уже забронированного места.');
+          }
+          await tx.seat.update({
+            where: { id: seat.id },
+            data: label ?? { rowNumber: null, numberInRow: null },
+          });
+        }
+
         const toAdd = [...desired]
           .filter(key => !existingByKey.has(key))
           .map(key => {
@@ -468,6 +487,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
           await tx.seat.createMany({
             data: toAdd.map(({ row, posInSection }) => ({
               zoneId, number: counter++, row, sectionIndex: 0, posInSection,
+              ...labels?.[row][posInSection],
             })),
           });
         }
@@ -593,7 +613,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
 
       const venue = await tx.venue.update({
         where: { id: venueId },
-        data: { gridLayout: { rows, cols, cells } },
+        data: { gridLayout: { rows, cols, cells, ...(rowNumbering && { rowNumbering }) } },
       });
       const updatedZones = await tx.zone.findMany({ where: { venueId }, orderBy: { sortOrder: 'asc' } });
 

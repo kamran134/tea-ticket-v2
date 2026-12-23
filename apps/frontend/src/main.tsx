@@ -1,3 +1,4 @@
+import { GiftPage } from './components/GiftPage';
 import { Afisha } from './components/Afisha';
 import { LegalPage } from './components/LegalPage';
 import { RegisterForm } from './components/RegisterForm';
@@ -11,7 +12,9 @@ const eventMatch = pathname.match(/^\/e\/([^/]+)\/?$/);
 
 initAnalytics();
 
-if (legalPage) {
+if (pathname === '/gift-cards' || pathname === '/gift-cards/') {
+  renderApp(<GiftPage />);
+} else if (legalPage) {
   renderApp(<LegalPage page={legalPage} />);
 } else {
   renderApp(eventMatch ? <RegisterForm slug={decodeURIComponent(eventMatch[1])} /> : <Afisha />);
