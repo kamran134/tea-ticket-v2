@@ -35,9 +35,10 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
       const ox = origin ? origin.x - rect.left : rect.width / 2;
       const oy = origin ? origin.y - rect.top : rect.height / 2;
       const ratio = clamped / prev;
+      const content = el.firstElementChild?.getBoundingClientRect();
       pendingScroll.current = {
-        left: (el.scrollLeft + ox) * ratio - ox,
-        top: (el.scrollTop + oy) * ratio - oy,
+        left: content ? (rect.left + ox - content.left) * ratio - ox : (el.scrollLeft + ox) * ratio - ox,
+        top: content ? (rect.top + oy - content.top) * ratio - oy : (el.scrollTop + oy) * ratio - oy,
       };
     }
     setZoom(clamped);
@@ -54,6 +55,7 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
 
   const zoomIn = useCallback(() => applyZoom(stepIn(zoomRef.current)), [applyZoom]);
   const zoomOut = useCallback(() => applyZoom(stepOut(zoomRef.current)), [applyZoom]);
+  const zoomAt = useCallback((x: number, y: number) => applyZoom(zoomRef.current * 1.75, { x, y }), [applyZoom]);
   const resetZoom = useCallback(() => {
     pendingScroll.current = { left: 0, top: 0 };
     setZoom(INITIAL_ZOOM);
@@ -111,6 +113,7 @@ export function useMapZoom(scrollRef: RefObject<HTMLElement | null>) {
     zoom,
     zoomIn,
     zoomOut,
+    zoomAt,
     resetZoom,
     canZoomIn: zoom < MAX_ZOOM - 0.001,
     canZoomOut: zoom > MIN_ZOOM + 0.001,

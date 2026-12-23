@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode } from 'react';
+import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GRID_CELL_SIZE } from './gridGeometry';
 
 interface Props {
@@ -24,6 +24,7 @@ interface Props {
   className?: string;
   onMouseLeave?: () => void;
   onScroll?: () => void;
+  onDoubleClick?: (event: React.MouseEvent<HTMLDivElement>) => void;
   children: ReactNode;
 }
 
@@ -51,16 +52,34 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
     className,
     onMouseLeave,
     onScroll,
+    onDoubleClick,
     children,
   },
   ref,
 ) {
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [mobileTrack, setMobileTrack] = useState<number>();
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!fitMobile || !canvas) return;
+    const measure = () => {
+      if (window.matchMedia('(max-width: 767px)').matches && cols && rows) {
+        setMobileTrack(Math.min((canvas.clientWidth - 2) / cols, (canvas.clientHeight - 2) / rows, cellSize));
+      } else {
+        setMobileTrack(undefined);
+      }
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(canvas);
+    measure();
+    return () => observer.disconnect();
+  }, [fitMobile, cols, rows, cellSize]);
   if (rows < 1 || cols < 1) return null;
 
   // --grid-cell-min is the floor under the fitted size, set per surface in CSS rather
   // than inline so a media query can raise it for touch: fitting 45 columns into a phone
   // produced ~8px cells, well under a tappable target. Defaults to 0, i.e. fit as before.
-  const trackSize = fitCols
+  const trackSize = mobileTrack && mobileTrack > 0 ? `${mobileTrack}px` : fitCols
     ? `max(var(--grid-cell-min, 0px), min(${cellSize}px, calc((100cqw - 2px) / var(--grid-fit-cols, ${Math.min(cols, fitCols)}))))`
     : `${cellSize}px`;
 
@@ -68,7 +87,12 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
 
   return (
     <div
-      ref={ref}
+      ref={node => {
+        canvasRef.current = node;
+        if (typeof ref === 'function') ref(node);
+        else if (ref) ref.current = node;
+      }}
+      data-small-seats={mobileTrack !== undefined && mobileTrack * scale < 14 ? 'true' : undefined}
       className={[
         'w-full rounded-xl border select-none overflow-auto overscroll-contain',
         tone === 'dark' ? 'seat-map-canvas' : 'border-gray-200 bg-gray-100',
@@ -78,6 +102,7 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
       style={{ maxHeight, containerType: 'inline-size', '--grid-mobile-cols': cols } as React.CSSProperties}
       onMouseLeave={onMouseLeave}
       onScroll={onScroll}
+      onDoubleClick={onDoubleClick}
     >
       <div
         style={
@@ -96,10 +121,12 @@ export const GridCanvas = forwardRef<HTMLDivElement, Props>(function GridCanvas(
             gridTemplateColumns: `repeat(${cols}, ${trackSize})`,
             gridTemplateRows: `repeat(${rows}, ${trackSize})`,
             width: 'max-content',
+            '--grid-track-size': trackSize,
+            '--grid-zoom': scale,
             transform: scale === 1 ? undefined : `scale(${scale})`,
             transformOrigin: '0 0',
             willChange: scale === 1 ? undefined : 'transform',
-          }}
+          } as React.CSSProperties}
         >
           {children}
         </div>

@@ -31,6 +31,14 @@ function useLabels() {
   const { i18n } = useTranslation();
   return i18n.language === 'az' ? copy.az : i18n.language === 'en' ? copy.en : copy.ru;
 }
+export function useDepositDescription() {
+  const labels = useLabels();
+  return (zone: Zone) => {
+    if (!zone.depositMode || zone.depositMode === 'NONE') return '';
+    const unit = labels[zone.depositMode === 'PERSON' ? 1 : 2];
+    return ` · ${labels[0]}: ${zone.depositAmount} ₼ ${unit}${zone.depositNote ? ' · ' + zone.depositNote : ''}`;
+  };
+}
 export function DepositLabel({ zone, count = 1 }: { zone: Zone; count?: number }) {
   const l = useLabels();
   if (!zone.depositMode || zone.depositMode === 'NONE') return null;

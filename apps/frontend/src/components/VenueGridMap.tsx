@@ -15,6 +15,7 @@ import { StageBanner } from './seatmap/StageBanner';
 import { MapLegend } from './seatmap/MapLegend';
 import { SelectionPanel, type SelectionItem } from './seatmap/SelectionPanel';
 import { SeatTooltip } from './seatmap/SeatTooltip';
+import { useDepositDescription } from './Deposits';
 import { useMapZoom } from './seatmap/useMapZoom';
 import { ThemeToggle } from './ThemeToggle';
 import { SupportContact } from './SupportContact';
@@ -70,7 +71,8 @@ export function VenueGridMap({
   const { t } = useTranslation();
   const layout = venue.gridLayout;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { zoom, zoomIn, zoomOut, resetZoom, canZoomIn, canZoomOut, canReset } = useMapZoom(scrollRef);
+  const depositDescription = useDepositDescription();
+  const { zoom, zoomIn, zoomOut, zoomAt, resetZoom, canZoomIn, canZoomOut, canReset } = useMapZoom(scrollRef);
 
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const hasSelection = cartSeatIds.length > 0
@@ -120,6 +122,33 @@ export function VenueGridMap({
   const [occupiedNotice, setOccupiedNotice] = useState(false);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [mobileInspect, setMobileInspect] = useState<string | null>(null);
+  useEffect(() => {
+    setTip(null);
+    setMobileInspect(null);
+  }, [zoom]);
+  useEffect(() => {
+    if (!tip && !mobileInspect) return;
+    let timer = window.setTimeout(clearInspection, 10000);
+    function clearInspection() {
+      setTip(null);
+      setMobileInspect(null);
+    }
+    function restart() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(clearInspection, 10000);
+    }
+    window.addEventListener('pointerdown', restart);
+    window.addEventListener('pointermove', restart);
+    window.addEventListener('keydown', restart);
+    window.addEventListener('wheel', restart, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', restart);
+      window.removeEventListener('pointermove', restart);
+      window.removeEventListener('keydown', restart);
+      window.removeEventListener('wheel', restart);
+    };
+  }, [tip, mobileInspect]);
 
   const occupiedCb = useRef(onOccupiedSeatIds);
   occupiedCb.current = onOccupiedSeatIds;
@@ -210,6 +239,7 @@ export function VenueGridMap({
   const inspect = useCallback((el: HTMLElement, open: boolean, text: string) => {
     if (!open) {
       setTip(null);
+      setMobileInspect(null);
       return;
     }
     const rect = el.getBoundingClientRect();
@@ -343,7 +373,12 @@ export function VenueGridMap({
       zoom={zoom}
       tone="dark"
       onMouseLeave={() => setTip(null)}
-      onScroll={() => setTip(null)}
+      onScroll={() => { setTip(null); setMobileInspect(null); }}
+      onDoubleClick={event => {
+        if (!window.matchMedia('(max-width: 767px)').matches) return;
+        if ((event.target as HTMLElement).closest('button, [data-map-action]')) return;
+        zoomAt(event.clientX, event.clientY);
+      }}
     >
       {layout.cells.map((row, r) =>
         row.map((cell, c) => {
@@ -435,7 +470,7 @@ export function VenueGridMap({
                     status: statusLabel(status),
                   })}
                   onToggle={() => onSeatToggle(zone, seat)}
-                  onInspect={(el, open) => inspect(el, open, tooltip)}
+                  onInspect={(el, open) => inspect(el, open, tooltip + depositDescription(zone))}
                 />
               </div>
             );
@@ -489,8 +524,9 @@ export function VenueGridMap({
           return (
             <div
               key={`${r}-${c}`}
+              data-map-action
               onClick={() => !isEmpty && onZoneOpen(zone)}
-              title={tooltip}
+              title={tooltip + depositDescription(zone)}
               aria-label={t('gridMap.zoneAria', {
                 zone: zone.name,
                 price: formatPrice(zone.price, currency),
@@ -568,6 +604,7 @@ export function VenueGridMap({
                 showChairs={false}
               />
             </div>
+            <div className="map-table-chairs">
             {markers.map(marker => {
               const seat = seats[marker.index];
               if (!seat) return null;
@@ -592,8 +629,8 @@ export function VenueGridMap({
                   style={{
                     left: `${(marker.x / footprint.cols) * 100}%`,
                     top: `${(marker.y / footprint.rows) * 100}%`,
-                    width: `max(40px, ${(hit / footprint.cols) * 130}%)`,
-                    height: `max(40px, ${(hit / footprint.rows) * 130}%)`,
+                    width: `max(var(--chair-min-size, 40px), ${(hit / footprint.cols) * 100}%)`,
+                    height: `max(var(--chair-min-size, 40px), ${(hit / footprint.rows) * 100}%)`,
                   }}
                   ariaLabel={t('gridMap.tableSeatAria', {
                     zone: zone.name,
@@ -603,10 +640,11 @@ export function VenueGridMap({
                     status: statusLabel(status),
                   })}
                   onToggle={() => onSeatToggle(zone, seat, table)}
-                  onInspect={(el, open) => inspect(el, open, tooltip)}
+                  onInspect={(el, open) => inspect(el, open, tooltip + depositDescription(zone))}
                 />
               );
             })}
+            </div>
             <button
               type="button"
               data-testid={`table-${table.id}`}
@@ -621,9 +659,9 @@ export function VenueGridMap({
                 remaining,
                 total: table.chairCount,
                 price: formatPrice(zone.price, currency),
-              })}
+              }) + depositDescription(zone)}
               onClick={() => onTableOpen(zone, table)}
-              className="absolute z-[5] pointer-events-auto rounded-full bg-transparent"
+              className="map-table-open absolute z-[5] pointer-events-auto rounded-full bg-transparent"
               style={{
                 left: '32%',
                 top: table.shape === 'SOFA' ? '55%' : '32%',
@@ -719,7 +757,7 @@ export function VenueGridMap({
           </div>
         </header>
 
-        <div className="shrink-0 px-4 py-2 border-b seat-map-hairline">
+        <div className="hidden md:block shrink-0 px-4 py-2 border-b seat-map-hairline">
           <SupportContact tone="map" />
         </div>
 
@@ -749,7 +787,7 @@ export function VenueGridMap({
                 {t('gridMap.allOccupied')}
               </div>
             )}
-            <div className="relative flex-1 min-h-0">
+            <div className="map-view-area relative flex-1 min-h-0">
               {grid}
               {loadingGrid && (
                 <div className="absolute inset-0 pointer-events-none rounded-xl bg-black/5 dark:bg-[#121214]/40 flex items-end justify-start p-3">
@@ -758,10 +796,11 @@ export function VenueGridMap({
                   </span>
                 </div>
               )}
-              <div className="absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2">
+              <div className="map-view-controls absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2">
                 <div className="seat-map-zoom">
-                  <button type="button" onClick={zoomIn} disabled={!canZoomIn} aria-label={t('gridMap.zoomIn')}>+</button>
                   <button type="button" onClick={zoomOut} disabled={!canZoomOut} aria-label={t('gridMap.zoomOut')}>−</button>
+                  <span className="md:hidden self-center text-xs tabular-nums px-1">{Math.round(zoom * 100)}%</span>
+                  <button type="button" onClick={zoomIn} disabled={!canZoomIn} aria-label={t('gridMap.zoomIn')}>+</button>
                 </div>
                 <button
                   type="button"
@@ -769,16 +808,11 @@ export function VenueGridMap({
                   disabled={!canReset}
                   className="seat-map-ghost-btn h-9 px-3 rounded-lg text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed"
                 >
-                  {t('gridMap.resetZoom')}
+                  <span className="md:hidden">{t('gridMap.fullHall')}</span>
+                  <span className="hidden md:inline">{t('gridMap.resetZoom')}</span>
                 </button>
               </div>
             </div>
-            <div className="md:hidden">
-              <MapLegend collapsible states={stateLegend} zones={zoneLegend} />
-            </div>
-            {mobileInspect && (
-              <p className="md:hidden text-xs seat-map-muted truncate">{mobileInspect}</p>
-            )}
           </div>
 
           <aside className="seat-map-aside hidden md:flex w-80 shrink-0 flex-col border-l px-4 py-4 gap-4">
@@ -790,20 +824,33 @@ export function VenueGridMap({
         </div>
 
         <div className="seat-map-aside md:hidden shrink-0 border-t px-4 py-3 space-y-2">
+          {mobileInspect && (
+            <div className="rounded-lg p-2 flex items-start gap-2 text-xs bg-[var(--map-bg)]">
+              <p className="flex-1">{mobileInspect}</p>
+              <button type="button" aria-label={t('common.close')} onClick={() => { setTip(null); setMobileInspect(null); }}>✕</button>
+            </div>
+          )}
           {selectionItems.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 max-h-16 overflow-auto">
+            <details>
+              <summary className="text-sm cursor-pointer">{t('gridMap.yourSelection')} · {countLabel}</summary>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-auto mt-2">
               {selectionItems.map(item => (
-                <span key={item.id} className="text-xs rounded-full px-2 py-0.5" style={{
+                <button type="button" key={item.id} onClick={item.onRemove} aria-label={item.removeLabel}
+                  className="text-xs rounded-full px-2 py-1" style={{
                   background: 'var(--map-chip-bg)',
                   color: 'var(--map-chip-fg)',
                   border: '1px solid var(--map-chip-border)',
                 }}>
-                  {item.label}
-                </span>
+                  {item.label} ×
+                </button>
               ))}
-            </div>
+              </div>
+            </details>
           )}
-          {mapPromo('promo-code-map-mobile')}
+          <details className="text-xs seat-map-muted">
+            <summary className="cursor-pointer">{t('gridMap.legend')}</summary>
+            <MapLegend states={stateLegend} zones={zoneLegend} />
+          </details>
           <SelectionPanel compact {...selectionPanelProps} promo={undefined} />
         </div>
       </div>

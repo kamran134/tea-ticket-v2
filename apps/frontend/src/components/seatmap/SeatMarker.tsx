@@ -39,7 +39,7 @@ function SeatMarkerInner({
 
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    inspect(e.currentTarget, true);
+    inspect(e.currentTarget, status !== 'selected');
     if (!occupied) onToggle();
   };
 

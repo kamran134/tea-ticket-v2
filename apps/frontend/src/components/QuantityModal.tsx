@@ -35,9 +35,13 @@ export function QuantityModal({ title, price, currency, quantity, max, onChange,
         className="bg-white rounded-2xl p-6 w-full max-w-xs space-y-5"
         onClick={e => e.stopPropagation()}
       >
-        <div>
+        <div className="flex items-start justify-between gap-3">
+          <div>
           <h3 className="font-semibold text-gray-800 text-lg">{title}</h3>
           <p className="text-sm text-gray-500">{t('quantityModal.perTicket', { price: formatPrice(price, currency) })}</p>
+          </div>
+          <button type="button" aria-label={t('common.close')} onClick={onClose}
+            className="shrink-0 w-10 h-10 rounded-lg border border-gray-300 font-semibold">✕</button>
         </div>
 
         <div className="flex items-center justify-center gap-5">

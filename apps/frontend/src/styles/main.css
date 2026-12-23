@@ -653,6 +653,120 @@
 }
 
 @media (max-width: 767px) {
+  .seat-map-overlay .grid-canvas-fit-mobile {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .seat-map-overlay .grid-canvas-fit-mobile > div {
+    flex-shrink: 0;
+    margin-block: auto !important;
+  }
+
+  .seat-map-overlay .map-view-controls {
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .seat-map-overlay .seat-map-zoom {
+    align-items: center;
+  }
+
+  .grid-canvas-fit-mobile[data-small-seats='true'] .seat-marker-number {
+    visibility: hidden;
+  }
+
+  .grid-canvas-fit-mobile[data-small-seats='true'] .seat-marker-disc {
+    border-width: 0.75px;
+  }
+
+  .seat-map-canvas .seat-marker-disc[data-state='selected'] {
+    background: #22c55e;
+    border-color: #15803d;
+    color: #082b16;
+    box-shadow: none;
+  }
+
+  .seat-map-overlay .seat-map-heading button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .seat-map-overlay .seat-map-aside {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .seat-map-canvas {
+    --chair-min-size: 0px;
+  }
+
+  .seat-map-canvas .seat-marker:not([aria-disabled='true']):hover .seat-marker-disc,
+  .seat-map-canvas .seat-marker:not([aria-disabled='true']):focus-visible .seat-marker-disc {
+    transform: none;
+  }
+
+  .seat-map-canvas .seat-marker--cell .seat-marker-disc {
+    width: 76%;
+    height: 76%;
+    border-width: 1px;
+  }
+
+  .seat-map-canvas .seat-marker--overlay .seat-marker-disc {
+    min-width: 0;
+    min-height: 0;
+    border-width: 1px;
+  }
+
+  .seat-map-canvas .seat-marker .seat-marker-number {
+    font-size: min(11px, calc(var(--grid-track-size) * 0.32));
+  }
+
+  .seat-map-canvas .seat-marker--overlay .seat-marker-number {
+    font-size: min(10px, calc(var(--grid-track-size) * 0.2));
+  }
+
+  .seat-tooltip {
+    display: none;
+  }
+
+  .grid-canvas-fit-mobile .seat-stage {
+    padding: 0;
+    gap: 0;
+  }
+
+  .grid-canvas-fit-mobile .seat-stage-sub {
+    display: none;
+  }
+
+  .grid-canvas-fit-mobile .seat-stage-label {
+    font-size: min(12px, calc(var(--grid-track-size) * 0.4));
+    line-height: 1;
+  }
+
+  .seat-map-overlay .map-view-area {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .seat-map-overlay .map-view-area .grid-canvas-fit-mobile {
+    height: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .seat-map-overlay .map-view-controls {
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+  }
+
+  .seat-map-overlay .map-view-controls .seat-map-zoom {
+    flex-direction: row;
+  }
+
   .seat-map-canvas.grid-canvas-fit-mobile {
     --grid-cell-min: 0px;
     --grid-fit-cols: var(--grid-mobile-cols);
@@ -665,6 +779,10 @@
   .seat-map-overlay .grid-canvas-fit-mobile {
     height: 100%;
   }
+}
+
+.map-table-chairs {
+  display: contents;
 }
 
 .dark .seat-map-canvas {

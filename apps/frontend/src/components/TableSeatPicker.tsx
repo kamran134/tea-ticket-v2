@@ -41,7 +41,8 @@ export function TableSeatPicker({
         onClick={e => e.stopPropagation()}
         data-testid={`table-picker-${table.id}`}
       >
-        <div>
+        <div className="flex items-start justify-between gap-3">
+          <div>
           <h3 className="font-semibold text-gray-800 text-lg">
             {t('register.tableTitle', { number: table.number })}
           </h3>
@@ -51,6 +52,9 @@ export function TableSeatPicker({
           <p className="text-xs text-gray-400 mt-1">
             {t('gridMap.tableSeatHint', { selected: selectedHere, free, total: table.chairCount })}
           </p>
+          </div>
+          <button type="button" aria-label={t('common.close')} onClick={onClose}
+            className="shrink-0 w-10 h-10 rounded-lg border border-gray-300 font-semibold">✕</button>
         </div>
 
         {ordered.length === 0 ? (

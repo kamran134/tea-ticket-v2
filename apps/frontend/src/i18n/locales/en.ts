@@ -219,6 +219,7 @@ const en = {
     emptyHint: 'Tap an available seat on the map',
     legend: 'Legend',
     resetZoom: 'Reset zoom',
+    fullHall: 'Full hall',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     loadError: 'Could not load the seating map.',

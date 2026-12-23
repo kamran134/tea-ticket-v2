@@ -1,4 +1,4 @@
-import { DepositDialog, depositTerms } from './Deposits';
+import { DepositDialog, depositTerms, useDepositDescription } from './Deposits';
 import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -45,6 +45,7 @@ function isPastEvent(venue: Venue): boolean {
 }
 
 export function RegisterForm({ slug }: Props) {
+  const depositDescription = useDepositDescription();
   const { t, i18n } = useTranslation();
   const [venue, setVenue] = useState<Venue | null>(null);
   const [venueNotFound, setVenueNotFound] = useState(false);
@@ -871,7 +872,7 @@ export function RegisterForm({ slug }: Props) {
         confirm={() => { setDepositOpen(false); void handleSubmit(); }} />}
       {quantityModalZone && (
         <QuantityModal
-          title={quantityModalZone.name}
+          title={quantityModalZone.name + depositDescription(quantityModalZone)}
           price={quantityModalZone.price}
           currency={currency}
           quantity={cartQuantityByZone[quantityModalZone.id] ?? 0}
@@ -883,7 +884,7 @@ export function RegisterForm({ slug }: Props) {
 
       {quantityModalTable && (
         <TableSeatPicker
-          zoneName={quantityModalTable.zone.name}
+          zoneName={quantityModalTable.zone.name + depositDescription(quantityModalTable.zone)}
           table={quantityModalTable.table}
           seats={quantityModalTable.table.seats ?? []}
           selectedSeatIds={cartSeatIds}

@@ -221,6 +221,7 @@ const az = {
     emptyHint: 'Sxemdə boş yerə toxunun',
     legend: 'İşarələr',
     resetZoom: 'Miqyası sıfırla',
+    fullHall: 'Bütün zal',
     zoomIn: 'Yaxınlaşdır',
     zoomOut: 'Uzaqlaşdır',
     loadError: 'Oturacaq sxemi yüklənmədi.',
