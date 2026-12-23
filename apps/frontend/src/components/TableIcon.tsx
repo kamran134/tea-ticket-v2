@@ -15,6 +15,7 @@ export type ChairVisualState = 'available' | 'selected' | 'sold';
 // How much grid real-estate a table needs to visually fit its shape + chairs
 // around it. Keep in sync with apps/backend/src/services/tableFootprint.ts.
 export function tableFootprint(shape: TableShape, chairs: number): Footprint {
+  if (shape === 'SQUARE') return { rows: 3, cols: 3 };
   if (shape === 'SOFA') {
     const cols = chairs <= 3 ? 3 : chairs <= 5 ? 4 : 5;
     return { rows: 2, cols };
@@ -113,14 +114,14 @@ function RoundShape({ rows, cols, chairs, label, showChairs, fill, stroke, ...re
   );
 }
 
-function RectShape({ rows, cols, chairs, label, showChairs, fill, stroke, ...rest }: ShapeProps) {
-  const tableX = cols * 0.16;
-  const tableY = rows * 0.28;
-  const tableW = cols * 0.68;
-  const tableH = rows * 0.44;
+function RectShape({ rows, cols, chairs, label, showChairs, fill, stroke, square, ...rest }: ShapeProps & { square: boolean }) {
+  const tableX = cols * (square ? 0.23 : 0.16);
+  const tableY = rows * (square ? 0.23 : 0.28);
+  const tableW = cols - 2 * tableX;
+  const tableH = rows - 2 * tableY;
   return (
     <>
-      {showChairs && <ChairMarks shape="RECT" rows={rows} cols={cols} chairs={chairs} label={label} showChairs fill={fill} stroke={stroke} {...rest} />}
+      {showChairs && <ChairMarks shape={square ? 'SQUARE' : 'RECT'} rows={rows} cols={cols} chairs={chairs} label={label} showChairs fill={fill} stroke={stroke} {...rest} />}
       <rect x={tableX} y={tableY} width={tableW} height={tableH} rx={0.16} fill={fill} stroke={stroke} strokeWidth={0.05} />
       <rect x={tableX + tableW * 0.08} y={tableY + tableH * 0.12} width={tableW * 0.84} height={tableH * 0.76} rx={0.1} fill="none" stroke={stroke} strokeWidth={0.02} opacity={0.3} />
       {label && (
@@ -186,7 +187,7 @@ export function TableIcon({
         </radialGradient>
       </defs>
       <g transform={`translate(${cols/2} ${rows/2}) rotate(${(config?.turn ?? 0)*90}) translate(${-shapeProps.cols/2} ${-shapeProps.rows/2})`}>
-      {shape === 'SOFA' ? <SofaShape {...shapeProps} /> : shape === 'RECT' ? <RectShape {...shapeProps} /> : <RoundShape {...shapeProps} />}
+      {shape === 'SOFA' ? <SofaShape {...shapeProps} /> : shape === 'RECT' || shape === 'SQUARE' ? <RectShape {...shapeProps} square={shape === 'SQUARE'} /> : <RoundShape {...shapeProps} />}
       </g>
       {config && showChairs && <ChairMarks {...shapeProps} rows={rows} cols={cols} shape={shape} config={config} />}
     </svg>

@@ -63,7 +63,10 @@ const createZoneSchema = z.object({
   type: z.enum(['GENERAL', 'SEATED', 'TABLE']).default('GENERAL'),
   color: hexColor.nullable().optional(),
   tableChairs: z.number().int().positive().nullable().optional(),
-  tableShape: z.enum(['ROUND', 'RECT', 'SOFA']).nullable().optional(),
+  tableShape: z.enum(['ROUND', 'RECT', 'SOFA', 'SQUARE']).nullable().optional(),
+}).refine(d => d.tableShape !== 'SQUARE' || (d.tableChairs ?? 0) <= 4, {
+  message: 'За квадратным столом максимум четыре места',
+  path: ['tableChairs'],
 }).refine(d => d.type !== 'TABLE' || !!d.tableChairs, {
   message: 'tableChairs is required for TABLE zones',
   path: ['tableChairs'],
@@ -97,7 +100,7 @@ const updateZoneSchema = z.object({
   type: z.enum(['GENERAL', 'SEATED', 'TABLE']).optional(),
   color: hexColor.nullable().optional(),
   tableChairs: z.number().int().positive().nullable().optional(),
-  tableShape: z.enum(['ROUND', 'RECT', 'SOFA']).nullable().optional(),
+  tableShape: z.enum(['ROUND', 'RECT', 'SOFA', 'SQUARE']).nullable().optional(),
 });
 
 zonesRouter.put('/:id', requireAuth, requirePermission('events.edit'), async (req, res) => {
@@ -136,6 +139,9 @@ zonesRouter.put('/:id', requireAuth, requirePermission('events.edit'), async (re
       );
 
       if (tableConfigChanged) {
+        if (nextShape === 'SQUARE' && nextChairs && nextChairs > 4) {
+          throw new AppError(ErrorCodes.VALIDATION_ERROR, 'За квадратным столом максимум четыре места', 400);
+        }
         if (!nextChairs || !nextShape) {
           throw new AppError(ErrorCodes.VALIDATION_ERROR, 'tableChairs and tableShape are required for TABLE zones', 400);
         }

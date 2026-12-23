@@ -45,3 +45,16 @@ it('keeps chair numbers and slot positions through rotation and manual edits', (
     }
   }
 });
+
+it('centres one chair on each square side and preserves empty sides', () => {
+  const size = { rows: 3, cols: 3 };
+  const square = preset('SQUARE', 8);
+  expect(square.slots).toEqual([0, 1, 2, 3]);
+  const [top, right, bottom, left] = furnitureMarkers(square, size);
+  expect([top.x, right.y, bottom.x, left.y]).toEqual([1.5, 1.5, 1.5, 1.5]);
+  expect(top.y).toBeLessThan(0.5);
+  expect(right.x).toBeGreaterThan(2.5);
+  expect(bottom.y).toBeGreaterThan(2.5);
+  expect(left.x).toBeLessThan(0.5);
+  expect(furnitureMarkers({ ...square, slots: [0, 3] }, size)[1]).toEqual({ ...left, index: 1 });
+});

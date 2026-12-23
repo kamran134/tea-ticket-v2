@@ -53,6 +53,7 @@ enum TableShape {
   ROUND
   RECT
   SOFA
+  SQUARE
 }
 
 enum PromoDiscountType {

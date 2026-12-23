@@ -7,7 +7,7 @@ export function furnitureSize(value: Furniture) {
   return oriented(tableFootprint(value.shape, value.slots.length), value.turn);
 }
 
-const names = { ROUND: 'Круглый', RECT: 'Прямоугольный', SOFA: 'Диван' };
+const names = { ROUND: 'Круглый', SQUARE: 'Квадратный', RECT: 'Прямоугольный', SOFA: 'Диван' };
 const chip = 'rounded-lg border border-gray-300 px-3 py-2 text-sm hover:border-brand';
 
 export function FurnitureButton({ value, open }: { value: Furniture; open: () => void }) {
@@ -60,12 +60,12 @@ export function FurniturePicker({ initial, title, close, apply, placed, booked }
           {(Object.keys(names) as TableShape[]).map(key => (
             <button type="button" key={key} aria-pressed={shape === key}
               className={chip + (shape === key ? ' bg-brand text-neutral-950' : '')}
-              onClick={() => change(preset(key, slots.length, turn))}>{names[key]}</button>
+              onClick={() => change(preset(key, key === 'SQUARE' ? 4 : slots.length, turn))}>{names[key]}</button>
           ))}
         </div>
         <div className="flex items-center flex-wrap gap-1">
           <span className="text-sm mr-1">Мест</span>
-          {[2, 3, 4, 5, 6, 8].map(n => <button type="button" key={n}
+          {(shape === 'SQUARE' ? [1, 2, 3, 4] : [2, 3, 4, 5, 6, 8]).map(n => <button type="button" key={n}
             className={chip + (slots.length === n ? ' border-brand font-bold text-brand' : '')}
             onClick={() => change(preset(shape, n, turn))}>{n}</button>)}
         </div>

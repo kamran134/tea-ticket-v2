@@ -78,7 +78,7 @@ export interface Venue {
 }
 
 export type ZoneType = 'GENERAL' | 'SEATED' | 'TABLE';
-export type TableShape = 'ROUND' | 'RECT' | 'SOFA';
+export type TableShape = 'ROUND' | 'RECT' | 'SOFA' | 'SQUARE';
 
 export interface Zone {
   depositMode?: 'NONE' | 'PERSON' | 'TABLE' | 'WHOLE';

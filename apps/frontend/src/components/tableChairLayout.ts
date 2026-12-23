@@ -23,6 +23,15 @@ export function tableChairLayout(
 ): ChairMarker[] {
   const count = Math.max(0, Math.floor(chairs));
   if (count === 0) return [];
+  if (shape === 'SQUARE') {
+    const { rows, cols } = footprint;
+    const size = Math.min(rows, cols) * 0.18;
+    const sides = [[0.5, 0.11], [0.89, 0.5], [0.5, 0.89], [0.11, 0.5]];
+    return preset(shape, count).slots.map((slot, index) => ({
+      index, x: cols * sides[slot][0], y: rows * sides[slot][1],
+      width: size, height: size, shape: 'rect' as const,
+    }));
+  }
   if (shape === 'SOFA') return sofaChairs(count, footprint);
   if (shape === 'RECT') return rectChairs(count, footprint);
   return roundChairs(count, footprint);
@@ -85,8 +94,9 @@ function sofaChairs(chairs: number, { rows, cols }: Footprint): ChairMarker[] {
 
 // Slots are fixed so adding a chair never moves its neighbours.
 export function preset(shape: TableShape, count: number, turn = 0): Furniture {
-  const n = Math.min(shape === 'SOFA' ? 8 : 12, Math.max(1, count));
+  const n = Math.min(shape === 'SQUARE' ? 4 : shape === 'SOFA' ? 8 : 12, Math.max(1, count));
   const slots = Array.from({ length: n }, (_, i) => {
+    if (shape === 'SQUARE') return n === 2 ? i * 2 : i;
     if (shape === 'ROUND') return Math.round(i * 12 / n);
     if (shape === 'SOFA') return Math.floor((i + 0.5) * 8 / n);
     if (i >= 10) return i;

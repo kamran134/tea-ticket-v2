@@ -175,3 +175,19 @@ it('keeps custom chairs and shapes in one zone across saves', async () => {
   expect((await save([furniture[0], { ...furniture[1], slots: [0, 3, 5] }])).status).toBe(200);
   expect(await prisma.seat.count({ where: { tableId: tables[1].id } })).toBe(3);
 });
+
+it('saves a square table with at most one chair per side', async () => {
+  const { venueId, zoneId } = await seedVenueWithZone(prisma);
+  await prisma.zone.update({ where: { id: zoneId }, data: { type: 'TABLE', tableChairs: 4, tableShape: 'ROUND' } });
+  const square = { row: 0, col: 0, shape: 'SQUARE', turn: 0 };
+  const save = (slots: number[]) => request(app).put(`/api/venues/${venueId}/grid-layout`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ ...paint(zoneId, [square]), furniture: [{ ...square, slots }] });
+  await save([0, 1, 2, 3]).expect(200);
+  await save([0, 1, 2, 3, 4]).expect(400);
+  await save([1, 1]).expect(400);
+  await save([0, 2, 3]).expect(200);
+  expect(await prisma.zoneTable.findFirstOrThrow({ where: { zoneId } })).toMatchObject({
+    shape: 'SQUARE', chairCount: 3, rows: 3, cols: 3,
+  });
+});

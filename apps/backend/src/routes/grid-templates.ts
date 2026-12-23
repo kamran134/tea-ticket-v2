@@ -16,7 +16,10 @@ const templateZoneSchema = z.object({
   price: z.number().positive(),
   capacity: z.number().int().positive().optional(),
   tableChairs: z.number().int().positive().optional(),
-  tableShape: z.enum(['ROUND', 'RECT', 'SOFA']).optional(),
+  tableShape: z.enum(['ROUND', 'RECT', 'SOFA', 'SQUARE']).optional(),
+}).refine(d => d.tableShape !== 'SQUARE' || (d.tableChairs ?? 0) <= 4, {
+  message: 'За квадратным столом максимум четыре места',
+  path: ['tableChairs'],
 }).refine(d => d.type !== 'TABLE' || !!d.tableChairs, {
   message: 'tableChairs is required for TABLE zone slots',
   path: ['tableChairs'],
