@@ -9,7 +9,7 @@ import { can } from '../services/permissions';
 import { loadOwnedVenue, venueReadWhere, assertVenueAccess } from '../services/venue-access';
 import { uploadFile } from '../services/storage';
 import { generateSoonSlug, generateVenueSlug, slugify } from '../services/slug';
-import { isNonZoneCell, findTableBlobs } from '../services/gridCells';
+import { isNonZoneCell, findTableBlobs, type TableBlob } from '../services/gridCells';
 import { prisma } from '../db';
 import { z } from 'zod';
 import { AppError, ErrorCodes, fail, failApp } from '../errors';
@@ -409,6 +409,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
     previousLayout?.cells?.[t.row]?.[t.col] === cells[t.row]?.[t.col]);
   const configs = new Map(requested.map(t => [anchor(t), t]));
   const furniture: Furniture[] = [];
+  const tablesByZone = new Map<string, TableBlob[]>();
   for (const id of tableZoneIds) {
     const zone = zoneById.get(id)!;
     if (!zone.tableChairs || !zone.tableShape) {
@@ -417,13 +418,14 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
         error: `Zone "${zone.name}" has no chairs-per-table/shape configured`,
       });
     }
-    const blobs = findTableBlobs(cells, rows, cols, id);
+    const blobs = findTableBlobs(cells, rows, cols, id, requested);
     if (blobs === null) {
       return res.status(400).json({
         success: false,
         error: `Zone "${zone.name}": tables must be painted as solid rectangles`,
       });
     }
+    tablesByZone.set(id, blobs);
     for (const blob of blobs) {
       const config = configs.get(anchor(blob));
       if (config) furniture.push(config);
@@ -518,7 +520,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
           const config = configs.get(anchor(blob));
           return { shape: config?.shape ?? zone.tableShape!, chairCount: config?.slots.length ?? chairCount };
         };
-        const desiredBlobs = findTableBlobs(cells, rows, cols, zoneId) ?? [];
+        const desiredBlobs = tablesByZone.get(zoneId)!;
         const desiredByAnchor = new Map(desiredBlobs.map(b => [`${b.row}-${b.col}`, b]));
 
         // Only diff grid-placed tables (row/col set) — tables from the old

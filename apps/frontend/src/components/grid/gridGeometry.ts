@@ -4,14 +4,12 @@
 
 export const GRID_LINE = '#e5e7eb';
 
-// Default/maximum pixel size of one grid cell. On mobile — and on desktop
-// when GridCanvas isn't given a fitCols target — both track dimensions are
-// fixed at this size, so the canvas has a single intrinsic size that never
-// stretches to fill its container and never shrinks to fit it, and whatever
-// doesn't fit is reached by scrolling. On desktop with fitCols set, the cell
-// shrinks below this size so that many columns fit without horizontal
-// scrolling (see GridCanvas).
 export const GRID_CELL_SIZE = 40;
+
+export function fittedCellSize(width: number, height: number, cols: number, rows: number, max: number) {
+  // Allow for the canvas border and subpixel rounding over long rows.
+  return Math.max(1, Math.min(max, (width - 4) / cols, (height - 4) / rows));
+}
 
 export interface ZoneBox { minRow: number; maxRow: number; minCol: number; maxCol: number }
 
@@ -40,9 +38,43 @@ export function zoneBoundingBoxes(cells: string[][], zoneIds: Set<string>): Map<
   return boxes;
 }
 
-// Tables occupy a rectangular footprint (not a single cell) — grouping
-// same-zone-id cells into 4-directional connected components finds each
-// physical table painted on the grid, one component per table.
+export const fixtures = {
+  stage: { label: 'Сцена', color: '#1e293b' },
+  bar: { label: 'Бар', color: '#875729' },
+  wall: { label: 'Стена', color: '#52525b' },
+};
+
+export function isFixture(cell: string): cell is keyof typeof fixtures {
+  return Object.prototype.hasOwnProperty.call(fixtures, cell);
+}
+
+export function isZoneCell(cell: string) {
+  return cell !== 'empty' && cell !== 'blocked' && !isFixture(cell);
+}
+
+// Sized tables can share edges. Mask those cells before grouping legacy tables.
+export function tableComponents(cells: string[][], ids: Set<string>, tables:
+  { row: number; col: number; rows?: number; cols?: number }[]): ConnectedComponent[] {
+  const remaining = cells.map(line => [...line]);
+  const result: ConnectedComponent[] = [];
+  for (const { row, col, rows, cols } of tables) {
+    const zoneId = remaining[row]?.[col];
+    if (!rows || !cols || !ids.has(zoneId) || row + rows > cells.length || col + cols > cells[row].length) continue;
+    const box = { minRow: row, minCol: col, maxRow: row + rows - 1, maxCol: col + cols - 1 };
+    result.push({ zoneId, box, cellCount: rows * cols });
+    for (let r = row; r <= box.maxRow; r++) remaining[r].fill('empty', col, col + cols);
+  }
+  return [...result, ...connectedComponents(remaining, ids)];
+}
+
+export function clearTable(cells: string[][], box: ZoneBox): string[][] {
+  const next = [...cells];
+  for (let r = box.minRow; r <= box.maxRow; r++) {
+    next[r] = [...cells[r]].fill('empty', box.minCol, box.maxCol + 1);
+  }
+  return next;
+}
+
 const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 export interface ConnectedComponent { zoneId: string; box: ZoneBox; cellCount: number }

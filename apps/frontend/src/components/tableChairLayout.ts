@@ -58,13 +58,13 @@ function roundChairs(chairs: number, { rows, cols }: Footprint): ChairMarker[] {
 }
 
 function rectChairs(chairs: number, { rows, cols }: Footprint): ChairMarker[] {
-  const chairSize = Math.min(rows, cols) * 0.16;
+  const chairSize = Math.min(rows * 0.21, cols * 0.18, cols * 0.76 / Math.ceil(chairs / 2));
   const topCount = Math.ceil(chairs / 2);
   const bottomCount = chairs - topCount;
   const place = (count: number, y: number, startIndex: number) =>
     Array.from({ length: count }, (_, i) => ({
       index: startIndex + i,
-      x: cols * 0.2 + ((i + 0.5) / count) * (cols * 0.6),
+      x: cols * (0.1 + ((i + 0.5) / count) * 0.8),
       y,
       width: chairSize,
       height: chairSize,
@@ -118,7 +118,7 @@ export function furnitureMarkers(config: Furniture, footprint: Footprint): Chair
   const { rows, cols } = size;
   const positions = tableChairLayout(shape, shape === 'SOFA' ? 8 : shape === 'RECT' ? 10 : 12, size);
   if (shape === 'RECT') {
-    for (const x of [cols * 0.08, cols * 0.92]) {
+    for (const x of [cols * 0.09, cols * 0.91]) {
       positions.push({ ...positions[0], x, y: rows / 2 });
     }
   }

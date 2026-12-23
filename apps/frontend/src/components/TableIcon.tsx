@@ -21,8 +21,8 @@ export function tableFootprint(shape: TableShape, chairs: number): Footprint {
     return { rows: 2, cols };
   }
   if (shape === 'RECT') {
-    const cols = chairs <= 4 ? 3 : chairs <= 6 ? 4 : chairs <= 8 ? 5 : 6;
-    return { rows: 2, cols };
+    const cols = chairs <= 6 ? 4 : chairs <= 8 ? 5 : 6;
+    return { rows: 3, cols };
   }
   const size = chairs <= 4 ? 3 : chairs <= 8 ? 4 : 5;
   return { rows: size, cols: size };

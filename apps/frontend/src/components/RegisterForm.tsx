@@ -1,3 +1,4 @@
+import { isZoneCell } from './grid/gridGeometry';
 import { DepositDialog, depositTerms, useDepositDescription } from './Deposits';
 import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo } from 'react';
@@ -118,7 +119,7 @@ export function RegisterForm({ slug }: Props) {
   const gridZoneIds = new Set<string>();
   if (venue?.gridLayout && !generalAdmission) {
     for (const row of venue.gridLayout.cells) {
-      for (const cell of row) if (cell !== 'empty' && cell !== 'blocked' && cell !== 'stage') gridZoneIds.add(cell);
+      for (const cell of row) if (isZoneCell(cell)) gridZoneIds.add(cell);
     }
   }
   const hasGridZones = gridZoneIds.size > 0;

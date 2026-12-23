@@ -4,7 +4,7 @@ export type Currency = '₼';
 
 export { formatPrice } from '../i18n/format';
 
-export type GridCellState = 'empty' | 'blocked' | 'stage' | string;
+export type GridCellState = 'empty' | 'blocked' | 'stage' | 'bar' | 'wall' | string;
 
 export interface Furniture {
   shape: TableShape;
@@ -12,7 +12,7 @@ export interface Furniture {
   slots: number[];
 }
 
-export type PlacedFurniture = Furniture & { row: number; col: number };
+export type PlacedFurniture = Furniture & { row: number; col: number; rows?: number; cols?: number };
 
 export interface GridLayout {
   furniture?: PlacedFurniture[];

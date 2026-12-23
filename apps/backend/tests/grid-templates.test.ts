@@ -34,8 +34,8 @@ describe('Grid templates', () => {
       rows: 4,
       cols: 6,
       cells: [
-        ['slot-seated', 'slot-seated', 'empty', 'stage', 'stage', 'empty'],
-        ['slot-seated', 'slot-seated', 'empty', 'stage', 'stage', 'empty'],
+        ['slot-seated', 'slot-seated', 'wall', 'stage', 'stage', 'bar'],
+        ['slot-seated', 'slot-seated', 'wall', 'stage', 'stage', 'bar'],
         ['slot-table', 'slot-table', 'slot-table', 'slot-table', 'empty', 'slot-general'],
         ['slot-table', 'slot-table', 'slot-table', 'slot-table', 'empty', 'slot-general'],
       ],

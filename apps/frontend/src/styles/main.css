@@ -669,35 +669,20 @@
   touch-action: pan-x pan-y;
 }
 
-/*
- * A hall wider than the screen used to be squeezed until every cell was about 8px, so
- * neighbouring seats ran together and none of them could be tapped. Put a floor under
- * the cell where the pointer is coarse or the screen is narrow, and let the canvas
- * scroll sideways instead; zooming out still gives the whole plan. 28px keeps the seat
- * marker at roughly the 24px minimum a touch target needs.
- */
-@media (pointer: coarse), (max-width: 767px) {
-  .seat-map-canvas {
-    --grid-cell-min: 28px;
-  }
+.grid-canvas-fit {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-anchor: none;
 }
 
 @media (max-width: 767px) {
-  .seat-map-overlay .grid-canvas-fit-mobile {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .seat-map-overlay .grid-canvas-fit-mobile > div {
-    flex-shrink: 0;
-    margin-block: auto !important;
-  }
-
-  .grid-canvas-fit-mobile[data-small-seats='true'] .seat-marker-number {
+  .grid-canvas-fit[data-small-seats='true'] .seat-marker-number {
     visibility: hidden;
   }
 
-  .grid-canvas-fit-mobile[data-small-seats='true'] .seat-marker-disc {
+  .grid-canvas-fit[data-small-seats='true'] .seat-marker-disc {
     border-width: 0.75px;
   }
 
@@ -747,38 +732,18 @@
     font-size: min(14px, 52cqw, 52cqh);
   }
 
-  .grid-canvas-fit-mobile .seat-stage {
+  .grid-canvas-fit .seat-stage {
     padding: 0;
     gap: 0;
   }
 
-  .grid-canvas-fit-mobile .seat-stage-sub {
+  .grid-canvas-fit .seat-stage-sub {
     display: none;
   }
 
-  .grid-canvas-fit-mobile .seat-stage-label {
+  .grid-canvas-fit .seat-stage-label {
     font-size: min(12px, calc(var(--grid-track-size) * 0.4));
     line-height: 1;
-  }
-
-  .seat-map-overlay .map-view-area {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .seat-map-overlay .map-view-area .grid-canvas-fit-mobile {
-    height: auto;
-    flex: 1;
-    min-height: 0;
-  }
-
-  .seat-map-overlay .map-view-controls {
-    position: static;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
   }
 
   .seat-map-overlay .map-view-controls .seat-map-zoom {
@@ -805,14 +770,9 @@
     background: var(--map-aside);
   }
 
-  .seat-map-overlay .seat-map-canvas.grid-canvas-fit-mobile {
+  .seat-map-overlay .seat-map-canvas.grid-canvas-fit {
     background: var(--map-bg);
     border-color: transparent;
-  }
-
-  .seat-map-canvas.grid-canvas-fit-mobile {
-    --grid-cell-min: 0px;
-    --grid-fit-cols: var(--grid-mobile-cols);
   }
 
   .app-bg:has(.seat-map-overlay) {
@@ -1211,7 +1171,7 @@
 
 .seat-map-zoom {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 4px;
 }
 

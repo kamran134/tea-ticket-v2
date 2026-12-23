@@ -2,7 +2,7 @@
 // shared between venues.ts (real grid-layout) and grid-templates.ts (reusable
 // blueprints), which both need to tell "this cell is a zone id" from "this
 // cell is decoration/empty".
-const NON_ZONE_CELLS = new Set(['empty', 'blocked', 'stage']);
+const NON_ZONE_CELLS = new Set(['empty', 'blocked', 'stage', 'bar', 'wall']);
 
 export function isNonZoneCell(cell: string): boolean {
   return NON_ZONE_CELLS.has(cell);
@@ -10,13 +10,22 @@ export function isNonZoneCell(cell: string): boolean {
 
 export interface TableBlob { row: number; col: number; rows: number; cols: number }
 
-// A table spans a rectangular footprint (drawn as a "stamp" by the frontend),
-// not a single cell — group same-zone-id cells into their connected
-// components (4-directional flood fill) and reject anything that isn't a
-// solid rectangle, since row/col/rows/cols can only represent that.
-export function findTableBlobs(cells: string[][], rows: number, cols: number, zoneId: string): TableBlob[] | null {
+// Reserve explicitly sized tables first. Only legacy layouts infer tables by connectivity.
+export function findTableBlobs(cells: string[][], rows: number, cols: number, zoneId: string,
+  furniture: { row: number; col: number; rows?: number; cols?: number }[] = []): TableBlob[] | null {
   const seen: boolean[][] = Array.from({ length: rows }, () => Array(cols).fill(false));
   const blobs: TableBlob[] = [];
+  for (const t of furniture) {
+    if (!t.rows || !t.cols || cells[t.row]?.[t.col] !== zoneId) continue;
+    if (t.row + t.rows > rows || t.col + t.cols > cols) return null;
+    for (let r = t.row; r < t.row + t.rows; r++) {
+      for (let c = t.col; c < t.col + t.cols; c++) {
+        if (seen[r][c] || cells[r][c] !== zoneId) return null;
+        seen[r][c] = true;
+      }
+    }
+    blobs.push({ row: t.row, col: t.col, rows: t.rows, cols: t.cols });
+  }
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (seen[r][c] || cells[r][c] !== zoneId) continue;
@@ -44,5 +53,5 @@ export function findTableBlobs(cells: string[][], rows: number, cols: number, zo
       blobs.push({ row: minRow, col: minCol, rows: footprintRows, cols: footprintCols });
     }
   }
-  return blobs;
+  return blobs.sort((a, b) => a.row - b.row || a.col - b.col);
 }

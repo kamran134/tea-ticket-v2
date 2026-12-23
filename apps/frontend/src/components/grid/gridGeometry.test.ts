@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { zoneBoundingBoxes, sameZoneNeighbor, connectedComponents, isSolidRectangle, boxToGridArea, footprintToGridArea, cellToGridArea } from './gridGeometry';
+import { fittedCellSize, tableComponents, clearTable, isZoneCell, zoneBoundingBoxes, sameZoneNeighbor, connectedComponents, isSolidRectangle, boxToGridArea, footprintToGridArea, cellToGridArea } from './gridGeometry';
 
 const Z = 'zone1';
 const E = 'empty';
@@ -77,4 +77,23 @@ describe('cellToGridArea', () => {
       gridRow: Number(boxToGridArea({ minRow: 3, maxRow: 3, minCol: 6, maxCol: 6 }).gridRow.split(' / ')[0]),
     });
   });
+});
+
+it('erases only the selected table when it touches a legacy table and a rotated neighbour', () => {
+  const cells = [[Z, Z, Z, Z, Z], [Z, Z, Z, Z, Z], ['bar', 'wall', Z, Z, E]];
+  const tables = tableComponents(cells, new Set([Z]), [
+    { row: 0, col: 2, rows: 3, cols: 2 },
+    { row: 0, col: 4, rows: 2, cols: 1 },
+  ]);
+  expect(tables).toHaveLength(3);
+  expect(clearTable(cells, tables[0].box)).toEqual([
+    [Z, Z, E, E, Z], [Z, Z, E, E, Z], ['bar', 'wall', E, E, E],
+  ]);
+  expect(cells.flat().filter(isZoneCell)).toHaveLength(12);
+});
+
+it('fits wide and tall halls within both viewport dimensions', () => {
+  expect(fittedCellSize(804, 604, 80, 20, 48)).toBe(10);
+  expect(fittedCellSize(804, 604, 15, 50, 48)).toBe(12);
+  expect(fittedCellSize(804, 604, 8, 4, 48)).toBe(48);
 });

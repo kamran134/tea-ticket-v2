@@ -10,7 +10,7 @@ import { useAdminAuth } from '../lib/adminAuth';
 import { TableIcon, type Footprint } from './TableIcon';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ZONE_COLORS, zoneColor } from './grid/zoneColors';
-import { GRID_LINE, sameZoneNeighbor, connectedComponents, isSolidRectangle, boxToGridArea, cellToGridArea } from './grid/gridGeometry';
+import { fixtures, isFixture, isZoneCell, tableComponents, clearTable, GRID_LINE, sameZoneNeighbor, connectedComponents, isSolidRectangle, boxToGridArea, cellToGridArea } from './grid/gridGeometry';
 import { GridCanvas } from './grid/GridCanvas';
 import {
   MAX_TABLE_NUMBER,
@@ -32,7 +32,7 @@ function buildCells(rows: number, cols: number, existing?: GridCellState[][]): G
 function countCellsByZone(cells: GridCellState[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const cell of cells) {
-    if (cell !== 'empty' && cell !== 'blocked' && cell !== 'stage') {
+    if (isZoneCell(cell)) {
       counts[cell] = (counts[cell] ?? 0) + 1;
     }
   }
@@ -58,10 +58,6 @@ function draftFromTables(tables: ZoneTable[]): { draft: TableNumberDraft; reserv
   return { draft: { numbers, floor }, reserved };
 }
 
-// Tables occupy a rectangular footprint (not a single cell) — placing/removing
-// one is a discrete "stamp" operation, grouped by 4-directional connectivity.
-const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
-
 function tryPlaceFootprint(
   cells: GridCellState[][], totalRows: number, totalCols: number,
   anchorRow: number, anchorCol: number, size: Footprint, zoneId: string,
@@ -69,32 +65,13 @@ function tryPlaceFootprint(
   if (anchorRow + size.rows > totalRows || anchorCol + size.cols > totalCols) return null;
   for (let r = anchorRow; r < anchorRow + size.rows; r++) {
     for (let c = anchorCol; c < anchorCol + size.cols; c++) {
-      if (cells[r][c] !== 'empty' || NEIGHBORS.some(([dr, dc]) => cells[r+dr]?.[c+dc] === zoneId)) return null;
+      if (cells[r][c] !== 'empty') return null;
     }
   }
   const next = cells.map(row => [...row]);
   for (let r = anchorRow; r < anchorRow + size.rows; r++) {
     for (let c = anchorCol; c < anchorCol + size.cols; c++) {
       next[r][c] = zoneId;
-    }
-  }
-  return next;
-}
-
-function removeConnectedBlob(cells: GridCellState[][], totalRows: number, totalCols: number, row: number, col: number): GridCellState[][] {
-  const target = cells[row][col];
-  const next = cells.map(r => [...r]);
-  const stack: [number, number][] = [[row, col]];
-  const seen = new Set<string>([`${row}-${col}`]);
-  while (stack.length > 0) {
-    const [r, c] = stack.pop()!;
-    next[r][c] = 'empty';
-    for (const [dr, dc] of NEIGHBORS) {
-      const nr = r + dr, nc = c + dc, key = `${nr}-${nc}`;
-      if (nr >= 0 && nr < totalRows && nc >= 0 && nc < totalCols && !seen.has(key) && cells[nr][nc] === target) {
-        seen.add(key);
-        stack.push([nr, nc]);
-      }
     }
   }
   return next;
@@ -257,7 +234,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         setZones(zs);
         const validIds = new Set(zs.map(z => z.id));
         setCells(prev =>
-          prev.map(row => row.map(c => (c === 'empty' || c === 'blocked' || c === 'stage' || validIds.has(c) ? c : 'empty'))),
+          prev.map(row => row.map(c => (!isZoneCell(c) || validIds.has(c) ? c : 'empty'))),
         );
       })
       .catch(err => {
@@ -321,7 +298,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
   } | null>(null);
   const [moving, setMoving] = useState<PlacedFurniture | null>(null);
   const tableZoneIdSet = useMemo(() => new Set(zones.filter(z => z.type === 'TABLE').map(z => z.id)), [zones]);
-  const tableBoxes = useMemo(() => connectedComponents(cells, tableZoneIdSet), [cells, tableZoneIdSet]);
+  const tableBoxes = useMemo(() => tableComponents(cells, tableZoneIdSet, furniture), [cells, tableZoneIdSet, furniture]);
   const configs = useMemo(() => new Map(furniture.map(t => [t.row * 100 + t.col, t])), [furniture]);
   const placedFurniture = tableBoxes.flatMap(({ box }) => configs.get(box.minRow * 100 + box.minCol) ?? []);
   const selected = zoneById.get(activeTool)?.zone;
@@ -343,11 +320,16 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     setCells(prev => buildCells(r, c, prev));
   };
 
+  const withoutTable = (t: PlacedFurniture) => {
+    const table = tableBoxes.find(({ box }) => box.minRow === t.row && box.minCol === t.col);
+    return table ? clearTable(cells, table.box) : cells;
+  };
+
   const place = (zoneId: string, row: number, col: number, value: Furniture, from?: PlacedFurniture) => {
-    const base = from ? removeConnectedBlob(cells, rows, cols, from.row, from.col) : cells;
+    const base = from ? withoutTable(from) : cells;
     const next = tryPlaceFootprint(base, rows, cols, row, col, furnitureSize(value), zoneId);
     if (!next) {
-      if (!picker) toast.error('Недостаточно места. Оставьте одну клетку между столами одной зоны.');
+      if (!picker) toast.error('Стол выходит за границы схемы или перекрывает занятые клетки.');
       return false;
     }
     if (from && (from.row !== row || from.col !== col)) {
@@ -359,12 +341,12 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     }
     setCells(next);
     setFurniture([...placedFurniture.filter(t => !from || t.row !== from.row || t.col !== from.col),
-      { ...value, row, col }]);
+      { ...value, row, col, ...furnitureSize(value) }]);
     return true;
   };
 
   const eraseTable = (t: PlacedFurniture) => {
-    setCells(removeConnectedBlob(cells, rows, cols, t.row, t.col));
+    setCells(withoutTable(t));
     setFurniture(placedFurniture.filter(f => f.row !== t.row || f.col !== t.col));
   };
 
@@ -372,7 +354,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     if (locked) return;
 
     const currentValue = cells[row][col];
-    const currentZone = currentValue !== 'empty' && currentValue !== 'blocked' && currentValue !== 'stage'
+    const currentZone = isZoneCell(currentValue)
       ? zoneById.get(currentValue)?.zone
       : undefined;
     const activeZone = zoneById.get(activeTool)?.zone;
@@ -526,7 +508,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
 
   const saveAsTemplate = async () => {
     const usedZoneIds = new Set(
-      cells.flat().filter(cell => cell !== 'empty' && cell !== 'blocked' && cell !== 'stage'),
+      cells.flat().filter(cell => isZoneCell(cell)),
     );
     const paintedZones = zones.filter(zone => usedZoneIds.has(zone.id));
     if (!templateName.trim() || paintedZones.length === 0) {
@@ -604,7 +586,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
       setPendingRows(template.rows);
       setPendingCols(template.cols);
       setCells(template.cells.map(row =>
-        row.map(cell => (cell === 'empty' || cell === 'blocked' || cell === 'stage' ? cell : (slotToRealId.get(cell) ?? 'empty'))),
+        row.map(cell => (!isZoneCell(cell) ? cell : (slotToRealId.get(cell) ?? 'empty'))),
       ));
       setLocked(false);
       setTemplateMenuOpen(false);
@@ -646,7 +628,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
     return connectedComponents(cells, generalIds);
   }, [cells, zones]);
 
-  const stageComponents = useMemo(() => connectedComponents(cells, new Set(['stage'])), [cells]);
+  const stageComponents = useMemo(() => connectedComponents(cells, new Set(['stage', 'bar'])), [cells]);
 
   // Wait until zones are known: before that every painted table looks missing
   // and reconcile would replace saved numbers with fresh ones.
@@ -1073,19 +1055,16 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
               Стереть
             </button>
 
-            {/* Stage tool — decorative only, not sellable */}
-            <button
-              type="button"
-              onClick={() => setActiveTool('stage')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border-2 ${
-                activeTool === 'stage'
-                  ? 'border-gray-700 bg-gray-700 text-white'
-                  : 'border-transparent bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              <span className="w-3 h-3 rounded-sm bg-slate-800 shrink-0" />
-              Сцена
-            </button>
+            {Object.entries(fixtures).map(([id, fixture]) => (
+              <button key={id} type="button" onClick={() => setActiveTool(id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border-2 ${
+                  activeTool === id ? 'border-gray-700 bg-gray-700 text-white'
+                    : 'border-transparent bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}>
+                <span className="w-3 h-3 rounded-sm shrink-0" style={{ backgroundColor: fixture.color }} />
+                {fixture.label}
+              </button>
+            ))}
 
             {/* Divider */}
             {zones.length > 0 && <span className="w-px h-6 bg-gray-200" />}
@@ -1242,7 +1221,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
       {!locked && brush && !showZoneForm && (
         <div className="flex flex-wrap gap-3 items-center">
           <FurnitureButton value={brush} open={() => setPicker({ mode: 'brush', value: brush })} />
-          <p className="text-sm">Нажмите на пустую клетку, чтобы поставить стол. Оставляйте одну клетку между столами.</p>
+          <p className="text-sm">Нажмите на пустую клетку, чтобы поставить стол. Столы можно ставить вплотную.</p>
         </div>
       )}
       {moving && <div className="flex gap-4 text-sm font-semibold">
@@ -1307,12 +1286,12 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         ))}
         {cells.map((row, r) =>
           row.map((cell, c) => {
-            const isStage = cell === 'stage';
-            const entry = cell !== 'empty' && cell !== 'blocked' && !isStage ? zoneById.get(cell) : undefined;
+            const fixture = isFixture(cell) ? fixtures[cell] : null;
+            const entry = isZoneCell(cell) ? zoneById.get(cell) : undefined;
             const zone = entry?.zone ?? null;
             const zoneIndex = entry?.index ?? -1;
-            const mergeFill = zone?.type === 'GENERAL' || zone?.type === 'TABLE' || isStage;
-            const mergeId = isStage ? 'stage' : zone?.id;
+            const mergeFill = zone?.type === 'GENERAL' || zone?.type === 'TABLE' || !!fixture;
+            const mergeId = fixture ? cell : zone?.id;
             return (
               <div
                 key={`${r}-${c}`}
@@ -1321,7 +1300,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
                   ...cellToGridArea(r, c),
                   backgroundColor:
                     cell === 'blocked' ? '#9ca3af' :
-                    isStage ? '#1e293b' :
+                    fixture ? fixture.color :
                     zone?.type === 'TABLE' ? '#ffffff' :
                     zone ? zoneColor(zone, zoneIndex) + 'cc' : '#ffffff',
                   cursor: locked ? 'default' : 'crosshair',
@@ -1332,6 +1311,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
                   borderLeftColor: mergeFill && sameZoneNeighbor(cells, r, c - 1, mergeId!) ? 'transparent' : GRID_LINE,
                   borderRightColor: mergeFill && sameZoneNeighbor(cells, r, c + 1, mergeId!) ? 'transparent' : GRID_LINE,
                 }}
+                title={fixture?.label}
                 onMouseDown={() => handleCellMouseDown(r, c)}
                 onMouseEnter={() => handleCellMouseEnter(r, c)}
                 className="flex items-center justify-center text-xs font-semibold text-white"
@@ -1365,7 +1345,7 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
         })}
 
         {/* Stage label overlay — decorative, not a real zone, one per separate area */}
-        {stageComponents.map(({ box }, i) => (
+        {stageComponents.map(({ box, zoneId }, i) => (
           <div
             key={i}
             className="flex items-center justify-center text-center font-semibold uppercase tracking-wide pointer-events-none px-1"
@@ -1374,10 +1354,11 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
               overflow: 'hidden',
               color: '#ffffff',
               fontSize: 14,
+              writingMode: zoneId === 'bar' && box.maxRow - box.minRow > box.maxCol - box.minCol ? 'vertical-rl' : 'horizontal-tb',
               lineHeight: 1.2,
             }}
           >
-            Сцена
+            {zoneId === 'stage' ? 'Сцена' : 'Бар'}
           </div>
         ))}
 

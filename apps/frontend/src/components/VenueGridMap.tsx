@@ -6,7 +6,7 @@ import { PromoCodeField } from './PromoCodeField';
 import { formatPrice } from '../types';
 import { TableIcon, type Footprint } from './TableIcon';
 import { furnitureMarkers, tableChairLayout } from './tableChairLayout';
-import { sameZoneNeighbor, connectedComponents, boxToGridArea, footprintToGridArea, cellToGridArea } from './grid/gridGeometry';
+import { fixtures, isFixture, sameZoneNeighbor, connectedComponents, boxToGridArea, footprintToGridArea, cellToGridArea } from './grid/gridGeometry';
 import { GridCanvas } from './grid/GridCanvas';
 import { zoneColor } from './grid/zoneColors';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -21,7 +21,6 @@ import { ThemeToggle } from './ThemeToggle';
 import { SupportContact } from './SupportContact';
 import { shapeSnow, Snowfall } from './Snow';
 
-const DESKTOP_FIT_COLS = 45;
 const FLOOR_LINE = 'rgba(255,255,255,0.06)';
 
 interface Props {
@@ -227,7 +226,7 @@ export function VenueGridMap({
   }, [layout, zones]);
 
   const stageComponents = useMemo(
-    () => (layout ? connectedComponents(layout.cells, new Set(['stage'])) : []),
+    () => (layout ? connectedComponents(layout.cells, new Set(['stage', 'bar'])) : []),
     [layout],
   );
 
@@ -378,8 +377,7 @@ export function VenueGridMap({
       rows={layout.rows}
       cols={layout.cols + (layout.rowNumbering ? 2 : 0)}
       maxHeight="100%"
-      fitCols={DESKTOP_FIT_COLS}
-      fitMobile
+      fitHall
       cellSize={48}
       zoom={zoom}
       tone="dark"
@@ -403,14 +401,15 @@ export function VenueGridMap({
         row.map((cell, c) => {
           const place = cellToGridArea(r, c);
 
-          if (cell === 'stage') {
+          if (isFixture(cell)) {
             return (
               <div
                 key={`${r}-${c}`}
+                title={t(`gridMap.${cell}`)}
                 style={{
                   ...place,
-                  backgroundColor: 'var(--seat-stage-cell)',
-                  ...neighborBorder(layout.cells, r, c, 'stage'),
+                  backgroundColor: cell === 'stage' ? 'var(--seat-stage-cell)' : fixtures[cell].color,
+                  ...neighborBorder(layout.cells, r, c, cell),
                 }}
               />
             );
@@ -592,7 +591,13 @@ export function VenueGridMap({
         );
       })}
 
-      {stageComponents.map(({ box }, i) => (
+      {stageComponents.map(({ box, zoneId }, i) => zoneId === 'bar' ? (
+        <div key={i} className="pointer-events-none flex items-center justify-center overflow-hidden text-white uppercase font-semibold"
+          style={{ ...boxToGridArea(box), fontSize: 'min(14px, calc(var(--grid-track-size) * 0.4))',
+            writingMode: box.maxRow - box.minRow > box.maxCol - box.minCol ? 'vertical-rl' : 'horizontal-tb' }}>
+          {t('gridMap.bar')}
+        </div>
+      ) : (
         <StageBanner
           key={i}
           label={t('gridMap.stage')}
@@ -810,7 +815,7 @@ export function VenueGridMap({
                 {t('gridMap.allOccupied')}
               </div>
             )}
-            <div className="map-view-area relative flex-1 min-h-0">
+            <div className="map-view-area relative flex flex-col flex-1 min-h-0 gap-1.5">
               {grid}
               {loadingGrid && (
                 <div className="absolute inset-0 pointer-events-none rounded-xl bg-black/5 dark:bg-[#121214]/40 flex items-end justify-start p-3">
@@ -819,10 +824,10 @@ export function VenueGridMap({
                   </span>
                 </div>
               )}
-              <div className="map-view-controls absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2">
+              <div className="map-view-controls flex shrink-0 items-center justify-center gap-2">
                 <div className="seat-map-zoom">
                   <button type="button" onClick={zoomOut} disabled={!canZoomOut} aria-label={t('gridMap.zoomOut')}>−</button>
-                  <span className="md:hidden self-center text-xs tabular-nums px-1">{Math.round(zoom * 100)}%</span>
+                  <span className="self-center text-xs tabular-nums px-1">{Math.round(zoom * 100)}%</span>
                   <button type="button" onClick={zoomIn} disabled={!canZoomIn} aria-label={t('gridMap.zoomIn')}>+</button>
                 </div>
                 <button
@@ -831,8 +836,7 @@ export function VenueGridMap({
                   disabled={!canReset}
                   className="seat-map-ghost-btn h-9 px-3 rounded-lg text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed"
                 >
-                  <span className="md:hidden">{t('gridMap.fullHall')}</span>
-                  <span className="hidden md:inline">{t('gridMap.resetZoom')}</span>
+                  {t('gridMap.fullHall')}
                 </button>
               </div>
             </div>

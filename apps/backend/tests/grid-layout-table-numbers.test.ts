@@ -191,3 +191,22 @@ it('saves a square table with at most one chair per side', async () => {
     shape: 'SQUARE', chairCount: 3, rows: 3, cols: 3,
   });
 });
+
+it('keeps adjoining tables independent next to a bar and wall', async () => {
+  const { venueId, zoneId } = await seedVenueWithZone(prisma);
+  await prisma.zone.update({ where: { id: zoneId }, data: { type: 'TABLE', tableChairs: 4, tableShape: 'ROUND' } });
+  const left = { row: 0, col: 0, rows: 3, cols: 3, shape: 'SQUARE', turn: 0, slots: [0, 1, 2, 3] };
+  const right = { ...left, col: 3, cols: 4, shape: 'RECT', slots: [0, 1, 5, 6, 10] };
+  const save = (both: boolean) => request(app).put(`/api/venues/${venueId}/grid-layout`)
+    .set('Authorization', `Bearer ${adminToken}`).send({
+      rows: 3, cols: 9, furniture: both ? [left, right] : [right],
+      cells: Array.from({ length: 3 }, () => [
+        ...Array(3).fill(both ? zoneId : 'empty'), ...Array(4).fill(zoneId), 'bar', 'wall',
+      ]),
+    });
+  await save(true).expect(200);
+  const tables = await prisma.zoneTable.findMany({ where: { zoneId }, orderBy: { col: 'asc' } });
+  expect(tables.map(t => t.chairCount)).toEqual([4, 5]);
+  await save(false).expect(200);
+  expect(await prisma.zoneTable.findMany({ where: { zoneId } })).toEqual([tables[1]]);
+});
