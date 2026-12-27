@@ -46,3 +46,13 @@ describe('findTableBlobs', () => {
     expect(findTableBlobs(cells, 2, 2, Z)).toEqual([{ row: 0, col: 1, rows: 2, cols: 1 }]);
   });
 });
+
+it('separates touching tables and rejects overlap and overflow', () => {
+  const cells = [[Z, Z, Z, Z], [Z, Z, Z, Z]];
+  const left = { row: 0, col: 0, rows: 2, cols: 2 };
+  const right = { ...left, col: 2 };
+  expect(findTableBlobs(cells, 2, 4, Z, [right])).toEqual([left, right]);
+  expect(findTableBlobs(cells, 2, 4, Z, [left, right])).toEqual([left, right]);
+  expect(findTableBlobs(cells, 2, 4, Z, [left, { ...right, col: 1 }])).toBeNull();
+  expect(findTableBlobs(cells, 2, 4, Z, [{ ...right, col: 3 }])).toBeNull();
+});

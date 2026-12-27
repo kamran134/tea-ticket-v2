@@ -34,6 +34,7 @@ import {
 import { AdminLoginGate, NoAccess } from './AdminLoginGate';
 import { UsersTab } from './admin/UsersTab';
 import { RolesTab } from './admin/RolesTab';
+import { LogsTab } from './admin/LogsTab';
 import { AuditTab } from './admin/AuditTab';
 import { ChangePasswordDialog } from './admin/ChangePasswordDialog';
 import { InboundEmailBadge } from './InboundEmailBadge';
@@ -42,6 +43,7 @@ import { RefundDialog } from './admin/RefundDialog';
 import { CheckinPassesDialog } from './admin/CheckinPassesDialog';
 import { PaymentIssuesPanel } from './admin/PaymentIssuesPanel';
 import { PickerInput } from './PickerInput';
+import { eventTiming, nearestVenueId } from '../lib/eventTiming';
 
 type PendingConfirm = {
   title: string;
@@ -52,7 +54,7 @@ type PendingConfirm = {
   danger?: boolean;
 };
 
-type Tab = 'gifts' | 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit';
+type Tab = 'gifts' | 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit' | 'logs';
 
 const AGE_RATING_OPTIONS = ['', '0+', '6+', '12+', '16+', '18+'] as const;
 
@@ -65,6 +67,7 @@ const TABS: { id: Tab; label: string; permission: PermissionCode }[] = [
   { id: 'stats', label: 'Статистика', permission: 'stats.view' },
   { id: 'users', label: 'Пользователи', permission: 'users.view' },
   { id: 'roles', label: 'Роли', permission: 'roles.view' },
+  { id: 'logs', label: 'Логи', permission: 'audit.view' },
   { id: 'audit', label: 'Журнал', permission: 'audit.view' },
 ];
 type TicketFilter = TicketStatus | 'ALL';
@@ -80,18 +83,6 @@ const PURCHASE_TIME_FORMAT = new Intl.DateTimeFormat('ru-RU', {
 
 function formatPurchaseTime(iso: string): string {
   return PURCHASE_TIME_FORMAT.format(new Date(iso));
-}
-
-/** The next dated event that has not started yet; '' when there is none. */
-function nearestUpcomingVenueId(venues: Venue[]): string {
-  const now = Date.now();
-  let best: { id: string; time: number } | null = null;
-  for (const venue of venues) {
-    if (!venue.date) continue;
-    const time = new Date(venue.date).getTime();
-    if (time >= now && (!best || time < best.time)) best = { id: venue.id, time };
-  }
-  return best?.id ?? '';
 }
 
 const TICKET_FILTERS: { value: TicketFilter; label: string }[] = [
@@ -420,7 +411,7 @@ export function ManagePanel() {
     api.getVenues({ all: true }).then(list => {
       setVenues(list);
       // Preselect the nearest event once; a choice the admin already made wins.
-      setFilterVenueId(current => current || nearestUpcomingVenueId(list));
+      setFilterVenueId(current => current || nearestVenueId(list));
     });
   }, [authenticated]);
 
@@ -798,7 +789,7 @@ export function ManagePanel() {
     return order.map(key => ({ key, tickets: byKey.get(key)! }));
   }, [displayedTickets]);
 
-  const visibleTabs = TABS.filter(t => auth.can(t.permission) && (t.id !== 'gifts' || auth.admin?.isSuperAdmin));
+  const visibleTabs = TABS.filter(t => auth.can(t.permission) && ((t.id !== 'gifts' && t.id !== 'logs') || auth.admin?.isSuperAdmin));
   const visibleTabIds = visibleTabs.map(t => t.id).join(',');
 
   useEffect(() => {
@@ -873,7 +864,12 @@ export function ManagePanel() {
           {visibleTabs.map(t => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                if (t.id === 'tickets' && tab !== 'tickets') {
+                  setFilterVenueId(nearestVenueId(venues));
+                }
+                setTab(t.id);
+              }}
               className={`px-4 py-3 text-left rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 tab === t.id
                   ? 'bg-[#ffca79] text-[#21192e]'
@@ -1013,7 +1009,7 @@ export function ManagePanel() {
 
             <div className="space-y-3">
               {venues.filter(v => [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => (
-                <div key={v.id} className="bg-white rounded-xl shadow-sm p-4">
+                <div key={v.id} className={`admin-event-card admin-event-card--${eventTiming(v)} rounded-xl shadow-sm p-4`}>
                   <div className="flex justify-between items-start gap-3">
                     <div className="flex gap-3 min-w-0">
                       {effectivePosterSrc(v) ? (
@@ -1585,6 +1581,7 @@ export function ManagePanel() {
 
         {tab === 'users' && auth.can('users.view') && <UsersTab auth={auth} />}
         {tab === 'roles' && auth.can('roles.view') && <RolesTab auth={auth} />}
+        {tab === 'logs' && auth.admin?.isSuperAdmin && <LogsTab />}
         {tab === 'audit' && auth.can('audit.view') && <AuditTab auth={auth} />}
           </>
         )}

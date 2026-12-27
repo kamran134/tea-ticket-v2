@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { api } from '../services/api';
 import { formatPrice } from '../types';
 import type { Venue, Zone, Ticket } from '../types';
+import { nearestVenueId } from '../lib/eventTiming';
 
 interface ZoneStat {
   zone: Zone;
@@ -53,7 +54,9 @@ interface Props {
 }
 
 export function StatsTab({ venues }: Props) {
-  const [venueId, setVenueId] = useState('');
+  // An undefined selection follows the nearest event until the admin chooses one.
+  const [selection, setVenueId] = useState<string | undefined>(undefined);
+  const venueId = selection ?? nearestVenueId(venues);
   const { zones, tickets, loading } = useVenueStats(venueId);
 
   const venue = venues.find(v => v.id === venueId);

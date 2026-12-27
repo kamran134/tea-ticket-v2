@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { buyerFields } from '../services/buyerFields';
+import { Router, type RequestHandler } from 'express';
 import {
   EmailJobStatus,
   Prisma,
@@ -19,6 +20,7 @@ import { enqueueTicketConfirmedEmail, kickEmailJobProcessing } from '../services
 import type { EmailJobProcessor } from '../services/email';
 import { z } from 'zod';
 import { AppError, ErrorCodes, fail, failApp, failZod, isPrismaErrorCode, registerValidationCode } from '../errors';
+import { recordClient } from '../services/payment-diagnostics';
 import { logScope } from '../middleware/requestId';
 import { TICKET_PLACE_INCLUDE, eventSummary, withPlace } from '../services/ticket-dto';
 import { allocateFreeTableSeats, lockSeats } from '../services/tableSeats';
@@ -323,9 +325,7 @@ ticketsRouter.get('/:id/pdf', async (req, res) => {
 // created per person/seat, all sharing one groupId. Table chairs are real
 // Seat rows: the purchasable unit is the chair, not the table.
 const registerSchema = z.object({
-  name: z.string().min(1).max(200),
-  phone: z.string().min(7).max(20),
-  email: z.string().trim().email().max(200),
+  ...buyerFields,
   venueId: z.string().min(1),
   items: z.array(cartItemSchema).min(1).max(20),
   guestNames: z.array(z.string().max(200)).max(50).optional().default([]),
@@ -333,7 +333,8 @@ const registerSchema = z.object({
   promoCode: z.string().trim().min(1).max(32).optional(),
 });
 
-ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
+const registerTickets: RequestHandler = async (req, res) => {
+  const giftId: string | undefined = res.locals.giftId;
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
     return failZod(res, parsed.error, registerValidationCode(parsed.error));
@@ -384,6 +385,15 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
       }));
 
       const claimedSeatIds = new Set<string>();
+
+      if (giftId) {
+        const redeemed = await tx.giftOrder.updateMany({
+          where: { id: giftId, issuedAt: { not: null }, redeemedAt: null, blocked: false,
+            until: { gt: new Date() }, quantity: slots.length },
+          data: { redeemedAt: now, concert: [venue.name, venue.date?.toLocaleDateString('ru-RU', { timeZone: 'Asia/Baku' })].filter(Boolean).join(' · ') },
+        });
+        if (!redeemed.count) throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Проверьте статус сертификата и количество мест', 409);
+      }
 
       const explicitSeatIds = slots.map(s => s.seatId).filter((x): x is string => !!x);
       if (new Set(explicitSeatIds).size !== explicitSeatIds.length) {
@@ -492,7 +502,7 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
       const quoted = promo ? quoteListPrices(listPrices, promo.type, promo.value) : null;
       if (quoted) assertDiscountApplies(quoted.discount);
       const ticketRows = slots.map((slot, i) => {
-        const priced = quoted?.priced[i] ?? {
+        const priced = giftId ? { price: 0, listPrice: slot.zone.price, discountAmount: slot.zone.price } : quoted?.priced[i] ?? {
           price: slot.zone.price,
           listPrice: slot.zone.price,
           discountAmount: 0,
@@ -559,6 +569,7 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
       };
     });
 
+      void recordClient(req, 'Оформлена бронь', { checkoutId: result.groupId ?? result.id });
       logScope('tickets/register', 'checkout created', {
         ticketId: result.id,
         groupId: result.groupId,
@@ -583,7 +594,14 @@ ticketsRouter.post('/register', registerRateLimit, async (req, res) => {
     console.error('[register] error:', err);
     return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Failed to register');
   }
-});
+};
+ticketsRouter.post('/register', registerRateLimit, registerTickets);
+ticketsRouter.post('/gift/:giftId/register', requireAuth, (req, res, next) => {
+  if (!actorOf(req).isSuperAdmin) return fail(res, 403, ErrorCodes.FORBIDDEN, 'Нет доступа');
+  if (req.body?.promoCode) return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'Промокод недоступен');
+  res.locals.giftId = req.params.giftId;
+  next();
+}, registerTickets);
 
 // POST /api/tickets/:id/confirm-manually  (admin: gift / giveaway)
 const confirmManuallySchema = z.object({

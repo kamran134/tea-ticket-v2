@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampZoom, INITIAL_ZOOM, MAX_ZOOM, MIN_ZOOM, snapZoom, zoomIn, zoomOut } from './zoom';
+import { wheelZoom, clampZoom, INITIAL_ZOOM, MAX_ZOOM, MIN_ZOOM, snapZoom, zoomIn, zoomOut } from './zoom';
 
 describe('clampZoom', () => {
   it('keeps values inside the allowed range', () => {
@@ -18,22 +18,24 @@ describe('snapZoom / zoomIn / zoomOut', () => {
 
   it('steps in and out without leaving the range', () => {
     expect(zoomIn(INITIAL_ZOOM)).toBe(1.25);
-    expect(zoomOut(INITIAL_ZOOM)).toBe(0.75);
+    expect(zoomOut(INITIAL_ZOOM)).toBe(INITIAL_ZOOM);
     expect(zoomIn(MAX_ZOOM)).toBe(MAX_ZOOM);
     expect(zoomOut(MIN_ZOOM)).toBe(MIN_ZOOM);
   });
 });
 
-describe('zoom bounds', () => {
-  // The map opens at INITIAL_ZOOM, not at MIN_ZOOM. They used to be the same value, which
-  // meant a phone opened on a plan squeezed to roughly 8px per cell.
-  it('opens above the minimum so zooming out is what reveals the whole plan', () => {
-    expect(MIN_ZOOM).toBeLessThan(INITIAL_ZOOM);
-    expect(INITIAL_ZOOM).toBeLessThan(MAX_ZOOM);
+describe('wheel zoom', () => {
+  it('zooms in and back out to the entire hall', () => {
+    const closer = wheelZoom(INITIAL_ZOOM, -100, 0);
+    expect(closer).toBeGreaterThan(INITIAL_ZOOM);
+    expect(wheelZoom(closer, 100, 0)).toBeCloseTo(INITIAL_ZOOM);
+    expect(wheelZoom(INITIAL_ZOOM, 100, 0)).toBe(INITIAL_ZOOM);
+    expect(wheelZoom(MAX_ZOOM, -100, 0)).toBe(MAX_ZOOM);
   });
 
-  it('zooms out far enough for a wide hall to fit a phone', () => {
-    // 49 columns at the 28px touch floor against a ~350px canvas.
-    expect(MIN_ZOOM).toBeLessThanOrEqual(350 / (49 * 28));
+  it('handles line and page wheel events without large jumps', () => {
+    expect(wheelZoom(1, -3, 1)).toBeCloseTo(wheelZoom(1, -96, 0));
+    expect(wheelZoom(1, -1, 2)).toBeCloseTo(wheelZoom(1, -120, 0));
+    expect(wheelZoom(1, -5000, 0)).toBeLessThan(1.4);
   });
 });

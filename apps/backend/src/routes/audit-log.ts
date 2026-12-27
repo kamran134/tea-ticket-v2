@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db';
 import { ErrorCodes, fail, failZod } from '../errors';
-import { requireAuth, requirePermission } from '../middleware/auth';
+import { explainResult, logQuery, logSql, type LogRow } from '../services/admin-logs';
+import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
 
 export const auditLogRouter = Router();
 
@@ -36,5 +37,20 @@ auditLogRouter.get('/', requireAuth, requirePermission('audit.view'), async (req
     return res.json({ success: true, data: { entries, total, limit, offset } });
   } catch {
     return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Failed to fetch audit log');
+  }
+});
+
+auditLogRouter.post('/events', requireAuth, async (req, res) => {
+  if (!actorOf(req).isSuperAdmin) return fail(res, 403, ErrorCodes.FORBIDDEN, 'Нет доступа');
+  const parsed = logQuery.safeParse(req.body);
+  if (!parsed.success) return failZod(res, parsed.error);
+  try {
+    const rows = await prisma.$queryRaw<LogRow[]>(logSql(parsed.data));
+    const { limit } = parsed.data;
+    res.set('Cache-Control', 'no-store');
+    return res.json({ success: true, data: { entries: rows.slice(0, limit).map(explainResult), more: rows.length > limit } });
+  } catch (err) {
+    console.error('[admin-logs]', err);
+    return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Не удалось загрузить логи');
   }
 });

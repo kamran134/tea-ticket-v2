@@ -27,6 +27,7 @@ import type {
   AdminRole,
   AdminUser,
   AuditLogPage,
+  LogEntry,
   CurrentAdmin,
   PermissionGroup,
   CheckinPass,
@@ -37,6 +38,28 @@ import type { MetaAttribution } from '../lib/analytics';
 import { CHECKIN_PASS_HEADER, getStoredPass } from '../lib/scannerPass';
 
 const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
+
+function entryHeaders(): Record<string, string> {
+  try {
+    const host = document.referrer && new URL(document.referrer).hostname;
+    const source = new URLSearchParams(location.search).get('utm_source')?.toLowerCase();
+    const channel = ['telegram', 'instagram', 'facebook', 'whatsapp', 'google'].find(name =>
+      source === name || host === name + '.com' || host.endsWith('.' + name + '.com') ||
+      (name === 'telegram' && (host === 't.me' || host.endsWith('.telegram.org') || source === 'tg')));
+    if (channel) return { 'X-Entry-Source': channel };
+  } catch { /* Referrer may be unavailable. */ }
+  return {};
+}
+const entry = entryHeaders();
+
+export function reportPayment(paymentId: string, token: string,
+  event: 'redirect' | 'redirectError' | 'returned' | 'pollError' | 'timeout' | 'confirmed') {
+  void fetch(API_URL + '/api/payments/diagnostic', {
+    method: 'POST', keepalive: true, referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'application/json', ...entry },
+    body: JSON.stringify({ paymentId, token, event }),
+  }).catch(() => { /* Navigation must work even if reporting is blocked. */ });
+}
 
 export class ApiError extends Error {
   constructor(
@@ -216,6 +239,14 @@ export const api = {
     });
   },
 
+  async getLogs(filters: { from: string; to: string; category: string; search: string },
+    cursor?: { time: string; key: string }, limit = 50): Promise<{ entries: LogEntry[]; more: boolean }> {
+    return request('/api/audit-log/events', {
+      method: 'POST', headers: authHeaders(),
+      body: JSON.stringify({ ...filters, before: cursor?.time, key: cursor?.key, limit }),
+    });
+  },
+
   async getAuditLog(opts: { limit?: number; offset?: number; action?: string } = {}): Promise<AuditLogPage> {
     const params = new URLSearchParams();
     if (opts.limit) params.set('limit', String(opts.limit));
@@ -365,8 +396,9 @@ export const api = {
     guestNames?: string[];
     promoCode?: string;
     deposits?: Record<string, string>;
-  }): Promise<RegisterResult> {
-    return request('/api/tickets/register', {
+  }, giftId?: string): Promise<RegisterResult> {
+    return request(giftId ? '/api/tickets/gift/' + encodeURIComponent(giftId) + '/register' : '/api/tickets/register', {
+      headers: giftId ? authHeaders() : entry,
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -417,6 +449,7 @@ export const api = {
 
   async createPayment(ticketId: string, attribution?: MetaAttribution): Promise<CreatePaymentResult> {
     return request('/api/payments', {
+      headers: entry,
       method: 'POST',
       body: JSON.stringify({ ticketId, ...(attribution && { attribution }) }),
     });

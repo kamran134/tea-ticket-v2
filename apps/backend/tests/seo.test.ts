@@ -294,6 +294,13 @@ describe('GET /api/seo', () => {
     expect(db.venue.findFirst).toHaveBeenCalledTimes(1);
   });
 
+  it.each([['ru', 'Подарочный сертификат'], ['en', 'Gift certificate'], ['az', 'Hədiyyə sertifikatı']])(
+    'renders the gift page title in %s', async (lang, title) => {
+      const res = await request(app).get('/api/seo/head/gift-cards/?lang=' + lang).expect(200);
+      expect(res.text).toContain(`<title>${title} — Tickets Bir Manat</title>`);
+    },
+  );
+
   it('renders the language from the page query', async () => {
     db.venue.findMany.mockResolvedValue([]);
     const res = await request(app).get('/api/seo/head/?lang=az&utm=1').set('Host', 'tickets.birmanat.band').expect(200);

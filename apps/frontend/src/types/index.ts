@@ -4,9 +4,18 @@ export type Currency = '₼';
 
 export { formatPrice } from '../i18n/format';
 
-export type GridCellState = 'empty' | 'blocked' | 'stage' | string;
+export type GridCellState = 'empty' | 'blocked' | 'stage' | 'bar' | 'wall' | string;
+
+export interface Furniture {
+  shape: TableShape;
+  turn: number;
+  slots: number[];
+}
+
+export type PlacedFurniture = Furniture & { row: number; col: number; rows?: number; cols?: number };
 
 export interface GridLayout {
+  furniture?: PlacedFurniture[];
   rowNumbering?: boolean;
   rows: number;
   cols: number;
@@ -14,6 +23,7 @@ export interface GridLayout {
 }
 
 export interface GridTemplateZoneSlot {
+  furniture?: PlacedFurniture[];
   slotId: string;
   name: string;
   color: string | null;
@@ -68,7 +78,7 @@ export interface Venue {
 }
 
 export type ZoneType = 'GENERAL' | 'SEATED' | 'TABLE';
-export type TableShape = 'ROUND' | 'RECT' | 'SOFA';
+export type TableShape = 'ROUND' | 'RECT' | 'SOFA' | 'SQUARE';
 
 export interface Zone {
   depositMode?: 'NONE' | 'PERSON' | 'TABLE' | 'WHOLE';
@@ -380,4 +390,16 @@ export interface CheckinStats {
 export interface AdmissionSettings {
   price: number;
   capacity: number;
+}
+
+export interface LogEntry {
+  venue: string | null;
+  time: string;
+  key: string;
+  event: string;
+  status: string | null;
+  amount: string | null;
+  reference: string;
+  checkout: string | null;
+  detail: string | null;
 }

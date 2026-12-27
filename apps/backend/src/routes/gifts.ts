@@ -1,3 +1,5 @@
+import { MAX_SLOTS_PER_ORDER } from '../services/cart-plan';
+import { buyerFields } from '../services/buyerFields';
 import { giftPdf } from '../services/gift-pdf';
 import { resolveSupportEmail } from '../services/email/config';
 import { Router, type RequestHandler } from 'express';
@@ -12,15 +14,14 @@ import type { PaymentService } from '../services/payments/payment-service';
 const optionSchema = z.object({
   id: z.string().optional(),
   title: z.string().trim().min(1).max(100),
-  quantity: z.number().int().min(1).max(999),
+  quantity: z.number().int().min(1).max(MAX_SLOTS_PER_ORDER),
   price: z.number().positive().max(100000).multipleOf(0.01),
   days: z.number().int().min(1).max(3650).nullable(),
   until: z.string().datetime().nullable().transform(v => v ? new Date(v) : null),
   active: z.boolean(),
 }).refine(v => !!v.days !== !!v.until);
 const purchaseSchema = z.object({
-  optionId: z.string(), name: z.string().trim().min(1).max(120),
-  phone: z.string().trim().min(5).max(32), email: z.string().trim().email().max(254),
+  optionId: z.string(), ...buyerFields,
   lang: z.enum(['ru', 'en', 'az']), price: z.string(), quantity: z.number(),
   days: z.number().nullable(), until: z.string().nullable(),
 });
@@ -28,7 +29,7 @@ const purchaseSchema = z.object({
 async function catalog(deliveryReady: boolean, admin = false) {
   const enabled = (await prisma.giftSettings.findUnique({ where: { id: 1 } }))?.enabled ?? false;
   const options = (deliveryReady && enabled) || admin ? await prisma.giftOption.findMany({
-    where: admin ? {} : { active: true, OR: [{ until: null }, { until: { gt: new Date() } }] },
+    where: admin ? {} : { active: true, quantity: { lte: MAX_SLOTS_PER_ORDER }, OR: [{ until: null }, { until: { gt: new Date() } }] },
     orderBy: { quantity: 'asc' },
   }) : [];
   return { enabled, options, deliveryReady };

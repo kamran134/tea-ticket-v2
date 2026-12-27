@@ -5,8 +5,8 @@ import type { PromoQuote, Venue, Zone, Seat, ZoneTable } from '../types';
 import { PromoCodeField } from './PromoCodeField';
 import { formatPrice } from '../types';
 import { TableIcon, type Footprint } from './TableIcon';
-import { tableChairLayout } from './tableChairLayout';
-import { sameZoneNeighbor, connectedComponents, boxToGridArea, footprintToGridArea, cellToGridArea } from './grid/gridGeometry';
+import { furnitureMarkers, tableChairLayout } from './tableChairLayout';
+import { fixtures, isFixture, sameZoneNeighbor, connectedComponents, boxToGridArea, footprintToGridArea, cellToGridArea } from './grid/gridGeometry';
 import { GridCanvas } from './grid/GridCanvas';
 import { zoneColor } from './grid/zoneColors';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -21,10 +21,10 @@ import { ThemeToggle } from './ThemeToggle';
 import { SupportContact } from './SupportContact';
 import { shapeSnow, Snowfall } from './Snow';
 
-const DESKTOP_FIT_COLS = 45;
 const FLOOR_LINE = 'rgba(255,255,255,0.06)';
 
 interface Props {
+  giftQuantity?: number;
   venue: Venue;
   zones: Zone[];
   currency: string;
@@ -62,7 +62,7 @@ function neighborBorder(cells: string[][], r: number, c: number, id: string) {
 }
 
 export function VenueGridMap({
-  venue, zones, currency, cartSeatIds, cartQuantityByZone, cartQuantityByTable,
+  giftQuantity, venue, zones, currency, cartSeatIds, cartQuantityByZone, cartQuantityByTable,
   onZoneOpen, onSeatToggle, onTableOpen, onClearZone, onClose, onCancel,
   quantityModalOpen, onOccupiedSeatIds,
   promoInput, appliedCode, promoShownCode, promoError, promoLoading,
@@ -227,7 +227,7 @@ export function VenueGridMap({
   }, [layout, zones]);
 
   const stageComponents = useMemo(
-    () => (layout ? connectedComponents(layout.cells, new Set(['stage'])) : []),
+    () => (layout ? connectedComponents(layout.cells, new Set(['stage', 'bar'])) : []),
     [layout],
   );
 
@@ -304,9 +304,9 @@ export function VenueGridMap({
 
   const selectedTotal = selectionItems.reduce((s, i) => s + i.price, 0);
   const pricedQuote = quote && Math.abs(quote.subtotal - selectedTotal) < 0.02 ? quote : null;
-  const payable = pricedQuote ? pricedQuote.total : selectedTotal;
+  const payable = giftQuantity ? 0 : pricedQuote ? pricedQuote.total : selectedTotal;
   const selectedCount = cartSeatIds.length + Object.values(cartQuantityByZone).reduce((s, q) => s + q, 0);
-  const countLabel = selectedCount > 0
+  const countLabel = giftQuantity ? `Выбрано ${selectedCount} из ${giftQuantity}` : selectedCount > 0
     ? t('gridMap.selectedCount', { count: selectedCount })
     : t('gridMap.yourSelection');
   function openSheet(cart: boolean) {
@@ -378,8 +378,7 @@ export function VenueGridMap({
       rows={layout.rows}
       cols={layout.cols + (layout.rowNumbering ? 2 : 0)}
       maxHeight="100%"
-      fitCols={DESKTOP_FIT_COLS}
-      fitMobile
+      fitHall
       cellSize={48}
       zoom={zoom}
       tone="dark"
@@ -403,14 +402,15 @@ export function VenueGridMap({
         row.map((cell, c) => {
           const place = cellToGridArea(r, c);
 
-          if (cell === 'stage') {
+          if (isFixture(cell)) {
             return (
               <div
                 key={`${r}-${c}`}
+                title={t(`gridMap.${cell}`)}
                 style={{
                   ...place,
-                  backgroundColor: 'var(--seat-stage-cell)',
-                  ...neighborBorder(layout.cells, r, c, 'stage'),
+                  backgroundColor: cell === 'stage' ? 'var(--seat-stage-cell)' : fixtures[cell].color,
+                  ...neighborBorder(layout.cells, r, c, cell),
                 }}
               />
             );
@@ -592,7 +592,13 @@ export function VenueGridMap({
         );
       })}
 
-      {stageComponents.map(({ box }, i) => (
+      {stageComponents.map(({ box, zoneId }, i) => zoneId === 'bar' ? (
+        <div key={i} className="pointer-events-none flex items-center justify-center overflow-hidden text-white uppercase font-semibold"
+          style={{ ...boxToGridArea(box), fontSize: 'min(14px, calc(var(--grid-track-size) * 0.4))',
+            writingMode: box.maxRow - box.minRow > box.maxCol - box.minCol ? 'vertical-rl' : 'horizontal-tb' }}>
+          {t('gridMap.bar')}
+        </div>
+      ) : (
         <StageBanner
           key={i}
           label={t('gridMap.stage')}
@@ -607,7 +613,8 @@ export function VenueGridMap({
         const remaining = seats.filter(s => !s.occupied && !selectedSet.has(s.id)).length;
         const isFull = remaining <= 0 && inCartAtTable === 0;
         const footprint: Footprint = { rows: table.rows!, cols: table.cols! };
-        const markers = tableChairLayout(table.shape, seats.length || table.chairCount, footprint);
+        const config = layout.furniture?.find(t => t.row === table.row && t.col === table.col);
+        const markers = config && config.slots.length === seats.length ? furnitureMarkers(config, footprint) : tableChairLayout(table.shape, seats.length || table.chairCount, footprint);
         return (
           <div
             key={table.id}
@@ -616,6 +623,7 @@ export function VenueGridMap({
           >
             <div className="pointer-events-none w-full h-full">
               <TableIcon
+                config={config}
                 shape={table.shape}
                 chairs={seats.length || table.chairCount}
                 footprint={footprint}
@@ -682,8 +690,8 @@ export function VenueGridMap({
               onClick={() => onTableOpen(zone, table)}
               className="map-table-open absolute z-[5] pointer-events-auto rounded-full bg-transparent"
               style={{
-                left: '32%',
-                top: table.shape === 'SOFA' ? '55%' : '32%',
+                left: table.shape === 'SOFA' ? ['32%', '9%', '32%', '55%'][config?.turn ?? 0] : '32%',
+                top: table.shape === 'SOFA' ? ['55%', '32%', '9%', '32%'][config?.turn ?? 0] : '32%',
                 width: '36%',
                 height: '36%',
               }}
@@ -736,7 +744,7 @@ export function VenueGridMap({
     continueLabel,
     emptyHint: t('gridMap.emptyHint'),
     onContinue: onClose,
-    promo: mapPromo('promo-code-map'),
+    promo: giftQuantity ? undefined : mapPromo('promo-code-map'),
   };
 
   return (
@@ -808,7 +816,7 @@ export function VenueGridMap({
                 {t('gridMap.allOccupied')}
               </div>
             )}
-            <div className="map-view-area relative flex-1 min-h-0">
+            <div className="map-view-area relative flex flex-col flex-1 min-h-0 gap-1.5">
               {grid}
               {loadingGrid && (
                 <div className="absolute inset-0 pointer-events-none rounded-xl bg-black/5 dark:bg-[#121214]/40 flex items-end justify-start p-3">
@@ -817,10 +825,10 @@ export function VenueGridMap({
                   </span>
                 </div>
               )}
-              <div className="map-view-controls absolute bottom-3 right-3 z-20 flex flex-col items-end gap-2">
+              <div className="map-view-controls flex shrink-0 items-center justify-center gap-2">
                 <div className="seat-map-zoom">
                   <button type="button" onClick={zoomOut} disabled={!canZoomOut} aria-label={t('gridMap.zoomOut')}>−</button>
-                  <span className="md:hidden self-center text-xs tabular-nums px-1">{Math.round(zoom * 100)}%</span>
+                  <span className="self-center text-xs tabular-nums px-1">{Math.round(zoom * 100)}%</span>
                   <button type="button" onClick={zoomIn} disabled={!canZoomIn} aria-label={t('gridMap.zoomIn')}>+</button>
                 </div>
                 <button
@@ -829,8 +837,7 @@ export function VenueGridMap({
                   disabled={!canReset}
                   className="seat-map-ghost-btn h-9 px-3 rounded-lg text-[11px] font-medium disabled:opacity-35 disabled:cursor-not-allowed"
                 >
-                  <span className="md:hidden">{t('gridMap.fullHall')}</span>
-                  <span className="hidden md:inline">{t('gridMap.resetZoom')}</span>
+                  {t('gridMap.fullHall')}
                 </button>
               </div>
             </div>
