@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db';
 import { ErrorCodes, fail, failZod } from '../errors';
 import { explainResult, logQuery, logSql, type LogRow } from '../services/admin-logs';
+import { buyerInfo, buyerSql, type OrderInfo } from '../services/log-buyers';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
 
 export const auditLogRouter = Router();
@@ -47,8 +48,16 @@ auditLogRouter.post('/events', requireAuth, async (req, res) => {
   try {
     const rows = await prisma.$queryRaw<LogRow[]>(logSql(parsed.data));
     const { limit } = parsed.data;
+    const page = rows.slice(0, limit);
+    const ids = [...new Set(page.flatMap(row => row.checkout ? [row.checkout] : []))];
+    const orders = ids.length ? await prisma.$queryRaw<OrderInfo[]>(buyerSql(ids)) : [];
+    const buyers = new Map(orders.filter(order => ids.includes(order.cid))
+      .map(order => [order.cid, buyerInfo(order, orders)]));
+    const entries = page.map(row => ({
+      ...explainResult(row), buyer: row.checkout ? buyers.get(row.checkout) ?? null : null,
+    }));
     res.set('Cache-Control', 'no-store');
-    return res.json({ success: true, data: { entries: rows.slice(0, limit).map(explainResult), more: rows.length > limit } });
+    return res.json({ success: true, data: { entries, more: rows.length > limit } });
   } catch (err) {
     console.error('[admin-logs]', err);
     return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Не удалось загрузить логи');

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../services/api';
 import { toast } from '../../services/toast';
-import { bakuDate, cells, columns, csvLine } from '../../lib/adminLogs';
+import { bakuDate, cells, columns, contactMatch, csvLine, deliveryLabel, exportCells, exportColumns } from '../../lib/adminLogs';
 import type { LogEntry } from '../../types';
 
 const categories = {
@@ -11,6 +11,33 @@ const categories = {
 const field = 'block w-full mt-1 rounded-lg bg-white border border-gray-300 px-3 py-2 text-sm';
 const button = 'rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50';
 type Cursor = Pick<LogEntry, 'time' | 'key'>;
+const tableHeaders = [columns[0], columns[1], 'Покупатель', ...columns.slice(2)];
+
+function BuyerCell({ row, anchor, open }: { row: LogEntry; anchor?: LogEntry; open: () => void }) {
+  const buyer = row.buyer;
+  if (!buyer) return <>—</>;
+  const digits = buyer.phone?.replace(/\D/g, '');
+  const label = buyer.name || (buyer.email ? 'Покупатель' : buyer.phone ? 'Контакт' : 'Заказ');
+  return (
+    <div className="space-y-1 text-xs">
+      <button type="button" onClick={open} className="text-left text-sm font-medium underline underline-offset-2 break-words">
+        {label}
+      </button>
+      {anchor && <div className="text-indigo-700">{contactMatch(anchor, row)}</div>}
+      {digits && <div>{anchor ? buyer.phone : '••• ' + digits.slice(-4)}</div>}
+      {buyer.email && <div className="break-all">{anchor ? buyer.email : buyer.email.replace(/^(.).*@/, '$1•••@')}</div>}
+      {buyer.delivery && <div className={buyer.delivery === 'DELIVERED' ? 'text-green-700' : 'text-gray-600'}>
+        {deliveryLabel(buyer.delivery)}
+      </div>}
+      {anchor && buyer.recipient && buyer.recipient !== buyer.email &&
+        <div className="break-all">Отправлено на {buyer.recipient}</div>}
+      {buyer.flags.map(flag => <div key={flag} className={'rounded px-1.5 py-0.5 ' +
+        (flag.startsWith('Оплатил') || flag.startsWith('Позже') ? 'bg-green-50 text-green-800' : 'bg-amber-50 text-amber-900')}>
+        {flag}
+      </div>)}
+    </div>
+  );
+}
 
 export function LogsTab() {
   const [filters, setFilters] = useState(() => ({ from: bakuDate(6), to: bakuDate(), category: 'all', search: '', venue: '' }));
@@ -19,34 +46,50 @@ export function LogsTab() {
   const [page, setPage] = useState<{ entries: LogEntry[]; more: boolean }>();
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [personal, setPersonal] = useState(false);
+  const [anchor, setAnchor] = useState<LogEntry>();
+  const [savedHistory, setSavedHistory] = useState<Cursor[]>([]);
+  const related = anchor?.checkout;
+
+  function showBuyer(row: LogEntry) {
+    if (!anchor) setSavedHistory(history);
+    setAnchor(row);
+    setHistory([]);
+  }
+
+  const buyerFilters = useMemo(() => related ? {
+    from: '2017-01-01', to: bakuDate(), category: 'all', search: '', venue: '', related,
+  } : undefined, [related]);
 
   useEffect(() => {
     let active = true;
     setPage(undefined);
     setError('');
-    api.getLogs(filters, history[history.length - 1]).then(result => {
+    api.getLogs(buyerFilters ?? filters, history[history.length - 1]).then(result => {
       if (active) setPage(result);
     }).catch(() => {
-      if (active) setError('Не удалось загрузить логи. Нажмите «Показать», чтобы повторить.');
+      if (active) setError('Не удалось загрузить логи. Повторите запрос.');
     });
     return () => { active = false; };
-  }, [filters, history]);
+  }, [filters, history, buyerFilters]);
 
   async function download() {
     setExporting(true);
     try {
-      const chunks = ['\uFEFF', csvLine(columns)];
+      const query = buyerFilters ?? draft;
+      const chunks = ['\uFEFF', csvLine(exportColumns(personal))];
       let cursor: Cursor | undefined;
       while (true) {
-        const result = await api.getLogs(draft, cursor, 500);
-        chunks.push(result.entries.map(row => csvLine(cells(row))).join(''));
+        const result = await api.getLogs(query, cursor, 500);
+        chunks.push(result.entries.map(row => csvLine(exportCells(row, personal))).join(''));
         if (!result.more) break;
         cursor = result.entries[result.entries.length - 1];
       }
       if (chunks.length === 3 && !chunks[2]) return toast.error('Нет записей для выгрузки');
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob(chunks, { type: 'text/csv;charset=utf-8' }));
-      link.download = 'logs-' + draft.category + '-' + draft.from + '-' + draft.to + '.csv';
+      link.download = 'logs-' + (related ? 'buyer' : query.category) + (personal ? '-contacts' : '') +
+        '-' + query.from + '-' + query.to + '.csv';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     } catch {
@@ -59,7 +102,18 @@ export function LogsTab() {
   const valid = draft.from && draft.to && draft.from <= draft.to;
   return (
     <section className="space-y-4 min-w-0">
-      <form className="bg-white rounded-xl shadow-sm p-4 flex flex-wrap items-end gap-3 text-sm" onSubmit={e => {
+      {anchor ? <div className="rounded-xl bg-white shadow-sm p-4 space-y-2 text-sm break-words">
+        <button type="button" className="text-indigo-700" onClick={() => {
+          setAnchor(undefined);
+          setHistory(savedHistory);
+        }}>← Вернуться к логам</button>
+        <h3 className="text-lg font-semibold">{anchor.buyer?.name || 'История заказа'}</h3>
+        <div>{[anchor.buyer?.phone, anchor.buyer?.email].filter(Boolean).join(' · ')}</div>
+        <div>Заказ {anchor.checkout}</div>
+        <p className="text-xs text-gray-600">Вся история по совпадению телефона или email. Контакты могут быть общими.
+          Отметки о повторных заказах учитывают только одно мероприятие.</p>
+        <button type="button" className="underline" onClick={() => setHistory([])}>Обновить</button>
+      </div> : <form className="bg-white rounded-xl shadow-sm p-4 flex flex-wrap items-end gap-3 text-sm" onSubmit={e => {
         e.preventDefault();
         setFilters({ ...draft });
         setHistory([]);
@@ -75,33 +129,43 @@ export function LogsTab() {
           <input type="search" className={field} maxLength={150} placeholder="Название или slug" value={draft.venue}
             onChange={e => setDraft({ ...draft, venue: e.target.value })} />
         </label>
-        <label className="flex-1 min-w-48">Телефон с кодом страны или ID
-          <input type="search" className={field} maxLength={128} placeholder="+994… или ID заказа" value={draft.search}
+        <label className="flex-1 min-w-48">Телефон, email или ID
+          <input type="search" className={field} maxLength={254} placeholder="+994… или email" value={draft.search}
             onChange={e => setDraft({ ...draft, search: e.target.value })} />
         </label>
         <button disabled={!valid} className={button + ' bg-[#21192e] text-white'}>Показать</button>
-        <button type="button" disabled={!valid || exporting} onClick={download} className={button + ' bg-[#ffca79] text-[#21192e]'}>
+      </form>}
+      <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={personal} disabled={exporting}
+          onChange={e => setPersonal(e.target.checked)} />Включить имена, телефоны и email в CSV</label>
+        <button type="button" disabled={(!anchor && !valid) || exporting} onClick={download} className={button + ' bg-[#ffca79] text-[#21192e]'}>
           {exporting ? 'Выгрузка…' : 'Скачать CSV'}
         </button>
-      </form>
-      {!valid && <p className="text-sm text-red-700">Проверьте даты начала и конца периода.</p>}
+      </div>
+      {!anchor && !valid && <p className="text-sm text-red-700">Проверьте даты начала и конца периода.</p>}
       <p className="text-xs text-gray-600">Время Баку. Период относится к действиям, включая покупки до концерта. Статусы указаны на текущий момент. CSV включает все страницы по выбранным фильтрам.</p>
       {error ? <p role="alert">{error}</p> : !page ? <p>Загрузка…</p> : (
         <>
           {!page.entries.length ? <p>За этот период записей нет.</p> : (
             <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
               <table className="w-full text-left text-sm">
-                <thead className="bg-gray-100 text-xs text-gray-600"><tr>{columns.map(c => <th className="p-3" key={c}>{c}</th>)}</tr></thead>
-                <tbody className="divide-y divide-gray-100">{page.entries.map(row => (
-                  <tr key={row.key} className="align-top hover:bg-gray-50">
-                    {cells(row).map((value, index) => (
-                      <td key={columns[index]} className={'p-3 ' + (index >= 4 ? 'min-w-36 break-all text-xs text-gray-600' :
-                        index === 1 ? 'min-w-44 font-medium' : index === 2 && /FAILED|EXPIRED|CANCELLED|REQUIRES_REVIEW|BOUNCED/.test(value ?? '') ? 'text-red-700' : '')}>
-                        {value || '—'}
-                      </td>
-                    ))}
-                  </tr>
-                ))}</tbody>
+                <thead className="bg-gray-100 text-xs text-gray-600"><tr>{tableHeaders.map(c => <th className="p-3" key={c}>{c}</th>)}</tr></thead>
+                <tbody className="divide-y divide-gray-100">{page.entries.map(row => {
+                  const [time, event, status, amount, ...details] = cells(row);
+                  const problem = /FAILED|EXPIRED|CANCELLED|REQUIRES_REVIEW|BOUNCED/.test(status ?? '');
+                  return (
+                    <tr key={row.key} className="align-top hover:bg-gray-50">
+                      <td className="p-3">{time}</td>
+                      <td className="p-3 min-w-40 font-medium">{event}</td>
+                      <td className="min-w-48 max-w-60 p-3"><BuyerCell row={row} anchor={anchor} open={() => showBuyer(row)} /></td>
+                      <td className={problem ? 'p-3 text-red-700' : 'p-3'}>{status || '—'}</td>
+                      <td className="p-3">{amount || '—'}</td>
+                      {details.map((value, i) => (
+                        <td key={columns[i + 4]} className="p-3 min-w-36 break-all text-xs text-gray-600">{value || '—'}</td>
+                      ))}
+                    </tr>
+                  );
+                })}</tbody>
               </table>
             </div>
           )}

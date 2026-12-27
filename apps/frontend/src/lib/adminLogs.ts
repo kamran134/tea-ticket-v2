@@ -14,6 +14,37 @@ export function cells(row: LogEntry) {
   return [baku.format(new Date(row.time)), row.event, row.status, row.amount, row.reference, row.checkout, row.venue, row.detail];
 }
 
+const deliveryLabels: Record<string, string> = {
+  PENDING: 'В очереди', PROCESSING: 'Отправляется', ACCEPTED: 'Принято к отправке',
+  DELIVERED: 'Доставлено', BOUNCED: 'Отклонено почтовым сервером', FAILED: 'Ошибка отправки',
+  COMPLAINED: 'Жалоба на письмо',
+};
+
+export function deliveryLabel(status?: string | null) {
+  return status ? deliveryLabels[status] ?? status : '';
+}
+
+export function exportColumns(personal: boolean) {
+  return [...columns, 'Отметки заказа', 'Доставка письма',
+    ...(personal ? ['Имя покупателя', 'Телефон', 'Email покупателя', 'Адрес доставки письма'] : [])];
+}
+
+export function exportCells(row: LogEntry, personal: boolean) {
+  const values = cells(row);
+  if (!personal && row.key.startsWith('a:')) values[7] = null;
+  const buyer = row.buyer;
+  return [...values, buyer?.flags.join(' · ') ?? '', deliveryLabel(buyer?.delivery),
+    ...(personal ? [buyer?.name ?? null, buyer?.phone ?? null, buyer?.email ?? null, buyer?.recipient ?? null] : [])];
+}
+
+export function contactMatch(anchor: LogEntry, row: LogEntry) {
+  if (anchor.checkout === row.checkout) return 'Выбранный заказ';
+  const phone = anchor.buyer?.phone?.replace(/\D/g, '');
+  const mail = anchor.buyer?.email?.trim().toLowerCase();
+  return [phone && phone === row.buyer?.phone?.replace(/\D/g, '') && 'телефон',
+    mail && mail === row.buyer?.email?.trim().toLowerCase() && 'email'].filter(Boolean).join(' и ');
+}
+
 export function csvLine(values: (string | null)[]) {
   return values.map(value => {
     const text = value ?? '';
