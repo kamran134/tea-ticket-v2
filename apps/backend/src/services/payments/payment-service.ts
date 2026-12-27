@@ -15,6 +15,7 @@ import { expireStaleBookings as expireBookings, expireStalePayments as expirePay
 import { enqueueTicketConfirmedEmail } from '../email';
 import { enqueueMetaPurchase } from '../meta';
 import { ErrorCodes } from '../../errors';
+import { errorSummary } from '../payment-diagnostics';
 import { logScope } from '../../middleware/requestId';
 
 export { getBookingHoldMs } from '../ttl';
@@ -210,6 +211,7 @@ export class PaymentService {
 
       return { payment: this.toCreateResponse(updated), reused: false };
     } catch (err) {
+      void this.diagnostic(payment.id, 'Ошибка создания платежа · ' + errorSummary(err));
       await this.deps.prisma.payment.update({
         where: { id: payment.id },
         data: { status: 'FAILED', failureCode: 'PROVIDER_ERROR' },
@@ -232,6 +234,17 @@ export class PaymentService {
     return new Date(Math.min(wanted, cap));
   }
 
+  private async diagnostic(paymentId: string, event: string, oncePerMinute = false) {
+    try {
+      const id = oncePerMinute ? paymentId + '-' + Math.floor(Date.now() / 60000) : undefined;
+      await this.deps.prisma.paymentDiagnostic.createMany({
+        data: [{ id, paymentId, event }], skipDuplicates: true,
+      });
+    } catch (err) {
+      console.error('[payment-diagnostic]', paymentId, err);
+    }
+  }
+
   async getReturnRedirect(returnToken: string): Promise<string> {
     const payment = await this.deps.prisma.payment.findUnique({
       where: { returnToken },
@@ -240,6 +253,7 @@ export class PaymentService {
       throw new PaymentError(404, 'Return token not found', ErrorCodes.PAYMENT_NOT_FOUND);
     }
 
+    void this.diagnostic(payment.id, 'Переход по ссылке возврата из банка');
     // Best-effort: sync status now so the first status poll after the redirect already
     // sees the outcome, instead of waiting for the next cron tick. Never let a failure
     // here break the redirect itself.
@@ -458,6 +472,7 @@ export class PaymentService {
       await this.applyProviderState(paymentId, state);
       return true;
     } catch (err) {
+      void this.diagnostic(paymentId, 'Ошибка проверки статуса платежа · ' + scope + ' · ' + errorSummary(err), true);
       console.error(`[${scope}] payment ${paymentId}:`, err);
       return false;
     }

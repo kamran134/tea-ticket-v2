@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
-import { api, ApiError } from '../services/api';
+import { api, ApiError, reportPayment } from '../services/api';
 import { toast } from '../services/toast';
 import { translateApiError } from '../i18n/apiErrors';
 import { formatEventDateTime } from '../i18n/format';
@@ -180,6 +180,8 @@ export function TicketView() {
     setPaymentMessage(t('ticket.checkingPayment'));
     const session = pollSessionRef.current;
     let inFlight = false;
+    let reportedError = false;
+    reportPayment(paymentId, returnToken, 'returned');
 
     const poll = async () => {
       if (inFlight || session !== pollSessionRef.current) return;
@@ -188,6 +190,7 @@ export function TicketView() {
         const status = await api.getPaymentStatus(paymentId, returnToken);
         if (session !== pollSessionRef.current) return;
         if (status.ticketsConfirmed || status.status === 'SUCCEEDED') {
+          reportPayment(paymentId, returnToken, 'confirmed');
           stopPolling();
           setPaymentMessage(null);
           const fresh = await reloadTicket(id);
@@ -217,6 +220,10 @@ export function TicketView() {
           window.history.replaceState(null, '', `/ticket?id=${id}`);
         }
       } catch {
+        if (!reportedError && session === pollSessionRef.current) {
+          reportedError = true;
+          reportPayment(paymentId, returnToken, 'pollError');
+        }
         // keep polling until timeout
       } finally {
         inFlight = false;
@@ -225,7 +232,10 @@ export function TicketView() {
 
     void poll();
     pollRef.current = setInterval(() => { void poll(); }, 2000);
-    pollTimeoutRef.current = setTimeout(() => stopPolling(), 120_000);
+    pollTimeoutRef.current = setTimeout(() => {
+      reportPayment(paymentId, returnToken, 'timeout');
+      stopPolling();
+    }, 120_000);
   }, [applyTicketData, stopPolling, t]);
 
   useEffect(() => {
@@ -296,7 +306,13 @@ export function TicketView() {
         });
       }
       allowLeaveRef.current = true;
-      window.location.href = payment.redirectUrl;
+      reportPayment(payment.paymentId, payment.returnToken, 'redirect');
+      try {
+        window.location.href = payment.redirectUrl;
+      } catch (err) {
+        reportPayment(payment.paymentId, payment.returnToken, 'redirectError');
+        throw err;
+      }
     } catch (err) {
       const msg = translateApiError(err, 'ticket.paymentStartError');
       setPaymentMessage(msg);

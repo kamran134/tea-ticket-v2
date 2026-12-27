@@ -34,6 +34,7 @@ import {
 import { AdminLoginGate, NoAccess } from './AdminLoginGate';
 import { UsersTab } from './admin/UsersTab';
 import { RolesTab } from './admin/RolesTab';
+import { LogsTab } from './admin/LogsTab';
 import { AuditTab } from './admin/AuditTab';
 import { ChangePasswordDialog } from './admin/ChangePasswordDialog';
 import { InboundEmailBadge } from './InboundEmailBadge';
@@ -53,7 +54,7 @@ type PendingConfirm = {
   danger?: boolean;
 };
 
-type Tab = 'gifts' | 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit';
+type Tab = 'gifts' | 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit' | 'logs';
 
 const AGE_RATING_OPTIONS = ['', '0+', '6+', '12+', '16+', '18+'] as const;
 
@@ -66,6 +67,7 @@ const TABS: { id: Tab; label: string; permission: PermissionCode }[] = [
   { id: 'stats', label: 'Статистика', permission: 'stats.view' },
   { id: 'users', label: 'Пользователи', permission: 'users.view' },
   { id: 'roles', label: 'Роли', permission: 'roles.view' },
+  { id: 'logs', label: 'Логи', permission: 'audit.view' },
   { id: 'audit', label: 'Журнал', permission: 'audit.view' },
 ];
 type TicketFilter = TicketStatus | 'ALL';
@@ -787,7 +789,7 @@ export function ManagePanel() {
     return order.map(key => ({ key, tickets: byKey.get(key)! }));
   }, [displayedTickets]);
 
-  const visibleTabs = TABS.filter(t => auth.can(t.permission) && (t.id !== 'gifts' || auth.admin?.isSuperAdmin));
+  const visibleTabs = TABS.filter(t => auth.can(t.permission) && ((t.id !== 'gifts' && t.id !== 'logs') || auth.admin?.isSuperAdmin));
   const visibleTabIds = visibleTabs.map(t => t.id).join(',');
 
   useEffect(() => {
@@ -1579,6 +1581,7 @@ export function ManagePanel() {
 
         {tab === 'users' && auth.can('users.view') && <UsersTab auth={auth} />}
         {tab === 'roles' && auth.can('roles.view') && <RolesTab auth={auth} />}
+        {tab === 'logs' && auth.admin?.isSuperAdmin && <LogsTab />}
         {tab === 'audit' && auth.can('audit.view') && <AuditTab auth={auth} />}
           </>
         )}

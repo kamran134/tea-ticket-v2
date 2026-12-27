@@ -391,3 +391,15 @@ export interface AdmissionSettings {
   price: number;
   capacity: number;
 }
+
+export interface LogEntry {
+  venue: string | null;
+  time: string;
+  key: string;
+  event: string;
+  status: string | null;
+  amount: string | null;
+  reference: string;
+  checkout: string | null;
+  detail: string | null;
+}

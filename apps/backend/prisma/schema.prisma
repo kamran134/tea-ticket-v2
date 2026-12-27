@@ -337,6 +337,7 @@ model Payment {
   updatedAt         DateTime              @updatedAt
   webhookEvents     PaymentWebhookEvent[]
   refunds           PaymentRefund[]
+  diagnostics       PaymentDiagnostic[]
   metaConversion    MetaConversion?
 
   @@index([checkoutId])
@@ -499,4 +500,17 @@ model GiftOrder {
   redeemedAt DateTime?
   concert String?
   blocked Boolean @default(false)
+}
+
+model PaymentDiagnostic {
+  id        String   @id @default(cuid())
+  paymentId String?
+  checkoutId String?
+  detail    String?
+  event     String
+  createdAt DateTime @default(now())
+  payment   Payment? @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([paymentId])
 }

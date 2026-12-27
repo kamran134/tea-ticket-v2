@@ -7,6 +7,7 @@ import { logScope } from '../middleware/requestId';
 import { actorOf, requireAuth, requirePermission } from '../middleware/auth';
 import { AuditActions, recordAudit } from '../services/audit';
 import { prisma } from '../db';
+import { recordClient } from '../services/payment-diagnostics';
 import { metaAttributionSchema, type MetaConversions } from '../services/meta';
 import { assertVenueAccess, venueReadWhere } from '../services/venue-access';
 
@@ -19,16 +20,55 @@ const statusQuerySchema = z.object({
   token: z.string().min(1),
 });
 
+const browserEvents = {
+  redirect: 'Браузер начал переход к оплате',
+  redirectError: 'Ошибка перехода к оплате в браузере',
+  returned: 'Открыта страница билета после возврата',
+  pollError: 'Ошибка проверки результата в браузере',
+  timeout: 'Браузер не дождался результата за 2 минуты',
+  confirmed: 'Браузер получил подтверждение',
+};
+const browserReport = z.object({
+  paymentId: z.string().min(1).max(128),
+  token: z.string().min(1).max(256),
+  event: z.enum(['redirect', 'redirectError', 'returned', 'pollError', 'timeout', 'confirmed']),
+});
+
 export function paymentsRouter(paymentService: PaymentService, metaConversions: MetaConversions): Router {
   const router = Router();
 
+  // Untrusted browser observations. Never use these to decide the payment outcome.
+  router.post('/diagnostic', async (req, res) => {
+    const parsed = browserReport.safeParse(req.body);
+    if (!parsed.success) return res.sendStatus(400);
+    const { paymentId, token, event } = parsed.data;
+    try {
+      const payment = await prisma.payment.findFirst({
+        where: { id: paymentId, returnToken: token }, select: { id: true },
+      });
+      if (payment) {
+        await recordClient(req, browserEvents[event], {
+          paymentId, id: 'browser-' + paymentId + '-' + event + '-' + Math.floor(Date.now() / 60000),
+        });
+      }
+    } catch {
+      console.error('[payments/diagnostic] failed to check payment');
+    }
+    return res.status(204).end();
+  });
+
   router.post('/', async (req, res) => {
+    const started = Date.now();
     const parsed = createSchema.safeParse(req.body);
     if (!parsed.success) {
       return failZod(res, parsed.error);
     }
     try {
       const { payment, reused } = await paymentService.createPaymentForTicket(parsed.data.ticketId);
+      const action = reused ? 'Повторно запрошена ссылка на оплату' : 'Получена ссылка банка';
+      void recordClient(req, action + ' · ' + (Date.now() - started) + ' мс', {
+        paymentId: payment.paymentId,
+      });
       logScope('payments/create', reused ? 'active payment reused' : 'payment created', {
         paymentId: payment.paymentId,
         ticketId: parsed.data.ticketId,
@@ -45,6 +85,20 @@ export function paymentsRouter(paymentService: PaymentService, metaConversions: 
       return res.status(201).json({ success: true, data: payment });
     } catch (err) {
       if (err instanceof PaymentError) {
+        if (err.status === 409) {
+          void prisma.ticket.findUnique({
+            where: { id: parsed.data.ticketId }, select: { id: true, groupId: true, status: true, expiresAt: true },
+          }).then(ticket => {
+            if (!ticket) return;
+            const expired = ticket.status === 'EXPIRED' ||
+              (ticket.status === 'BOOKED' && ticket.expiresAt && ticket.expiresAt <= new Date());
+            return recordClient(req, expired ? 'Попытка оплаты после окончания брони' :
+              'Оплата недоступна · ' + ticket.status + ' · ' + err.code, {
+              checkoutId: ticket.groupId ?? ticket.id,
+              id: 'blocked-' + ticket.id + '-' + Math.floor(Date.now() / 60000),
+            });
+          }).catch(() => console.error('[payments/diagnostic] failed to look up ticket'));
+        }
         return fail(res, err.status, err.code, err.message);
       }
       console.error('[payments/create]', err);

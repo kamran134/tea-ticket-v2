@@ -20,6 +20,7 @@ import { enqueueTicketConfirmedEmail, kickEmailJobProcessing } from '../services
 import type { EmailJobProcessor } from '../services/email';
 import { z } from 'zod';
 import { AppError, ErrorCodes, fail, failApp, failZod, isPrismaErrorCode, registerValidationCode } from '../errors';
+import { recordClient } from '../services/payment-diagnostics';
 import { logScope } from '../middleware/requestId';
 import { TICKET_PLACE_INCLUDE, eventSummary, withPlace } from '../services/ticket-dto';
 import { allocateFreeTableSeats, lockSeats } from '../services/tableSeats';
@@ -568,6 +569,7 @@ const registerTickets: RequestHandler = async (req, res) => {
       };
     });
 
+      void recordClient(req, 'Оформлена бронь', { checkoutId: result.groupId ?? result.id });
       logScope('tickets/register', 'checkout created', {
         ticketId: result.id,
         groupId: result.groupId,
