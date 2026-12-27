@@ -393,6 +393,14 @@ export interface AdmissionSettings {
 }
 
 export interface LogEntry {
+  buyer: {
+    name: string | null;
+    phone: string | null;
+    email: string | null;
+    recipient: string | null;
+    delivery: string | null;
+    flags: string[];
+  } | null;
   venue: string | null;
   time: string;
   key: string;

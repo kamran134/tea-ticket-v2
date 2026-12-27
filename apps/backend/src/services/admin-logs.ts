@@ -1,12 +1,14 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { describePmoResultCode } from './payments/pmo-decline-codes';
+import { relatedOrders } from './log-buyers';
 
 // Baku has observed UTC+4 year-round since 2016.
 const date = z.string().date().refine(value => value >= '2017-01-01');
 export const logQuery = z.object({
   from: date,
-  search: z.string().trim().max(128).default(''),
+  search: z.string().trim().max(254).default(''),
+  related: z.string().min(1).max(128).optional(),
   venue: z.string().trim().max(150).default(''),
   to: date,
   category: z.enum(['all', 'payments', 'refunds', 'tickets', 'checkins', 'emails', 'admin']).default('all'),
@@ -96,7 +98,11 @@ export function logSql(q: z.infer<typeof logQuery>) {
     ? Prisma.sql`OR regexp_replace(phone, '[^0-9]', '', 'g') = ${digits}` : Prisma.empty;
   const search = q.search ? Prisma.sql`AND (reference = ${q.search} OR checkout = ${q.search}
     OR checkout IN (SELECT coalesce("groupId", id) FROM "Ticket" WHERE id = ${q.search} ${phone}
+      OR lower(trim(email)) = lower(${q.search})
+      UNION SELECT id FROM "GiftOrder" WHERE lower(trim(email)) = lower(${q.search}) ${phone}
+      UNION SELECT "checkoutId" FROM "EmailJob" WHERE lower(trim(recipient)) = lower(${q.search})
       UNION SELECT "checkoutId" FROM "Payment" WHERE id = ${q.search} OR "providerPaymentId" = ${q.search}))` : Prisma.empty;
+  const related = q.related ? Prisma.sql`AND checkout IN (${relatedOrders(q.related)})` : Prisma.empty;
   const venue = q.venue ? Prisma.sql`AND checkout IN (
     SELECT coalesce(t."groupId", t.id) FROM "Ticket" t JOIN "Venue" v ON v.id = t."venueId"
     WHERE v.slug = ${q.venue} OR strpos(lower(v.name), lower(${q.venue})) > 0)` : Prisma.empty;
@@ -104,6 +110,6 @@ export function logSql(q: z.infer<typeof logQuery>) {
     SELECT logs.*, (SELECT v.name FROM "Ticket" t JOIN "Venue" v ON v.id = t."venueId"
       WHERE t."groupId" = logs.checkout OR t.id = logs.checkout LIMIT 1) AS venue
     FROM (${events}) AS logs("time", "key", event, status, amount, reference, checkout, detail)
-    WHERE "time" >= ${start}::timestamp AND "time" < ${end}::timestamp ${cursor} ${search} ${venue}
+    WHERE "time" >= ${start}::timestamp AND "time" < ${end}::timestamp ${cursor} ${search} ${venue} ${related}
     ORDER BY "time" DESC, "key" DESC LIMIT ${q.limit + 1}`;
 }

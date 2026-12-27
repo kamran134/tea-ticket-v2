@@ -239,7 +239,7 @@ export const api = {
     });
   },
 
-  async getLogs(filters: { from: string; to: string; category: string; search: string },
+  async getLogs(filters: { from: string; to: string; category: string; search: string; venue?: string; related?: string },
     cursor?: { time: string; key: string }, limit = 50): Promise<{ entries: LogEntry[]; more: boolean }> {
     return request('/api/audit-log/events', {
       method: 'POST', headers: authHeaders(),
