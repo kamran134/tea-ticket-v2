@@ -11,6 +11,7 @@ import { toast } from '../services/toast';
 import { createShortId, generateSoonSlug, generateVenueSlug, slugify } from '../utils/slug';
 import { useAdminAuth } from '../lib/adminAuth';
 import { StatsTab } from './StatsTab';
+import { SalesDashboard } from './admin/SalesDashboard';
 import { GridMapEditor } from './GridMapEditor';
 import {
   GeneralAdmissionFields,
@@ -67,7 +68,7 @@ type PendingConfirm = {
   danger?: boolean;
 };
 
-type Tab = 'gifts' | 'venues' | 'gridmap' | 'tickets' | 'promos' | 'stats' | 'users' | 'roles' | 'audit' | 'logs';
+type Tab = 'gifts' | 'venues' | 'gridmap' | 'tickets' | 'promos' | 'dashboard' | 'stats' | 'users' | 'roles' | 'audit' | 'logs';
 
 const AGE_RATING_OPTIONS = ['', '0+', '6+', '12+', '16+', '18+'] as const;
 
@@ -77,6 +78,7 @@ const TABS: { id: Tab; label: string; permission: PermissionCode }[] = [
   { id: 'tickets', label: 'Билеты', permission: 'tickets.view' },
   { id: 'gifts', label: 'Сертификаты', permission: 'events.view' },
   { id: 'promos', label: 'Промокоды', permission: 'events.view' },
+  { id: 'dashboard', label: 'Дашборд', permission: 'stats.view' },
   { id: 'stats', label: 'Статистика', permission: 'stats.view' },
   { id: 'users', label: 'Пользователи', permission: 'users.view' },
   { id: 'roles', label: 'Роли', permission: 'roles.view' },
@@ -1535,6 +1537,7 @@ export function ManagePanel() {
           />
         )}
 
+        {tab === 'dashboard' && auth.can('stats.view') && <SalesDashboard />}
         {tab === 'stats' && <StatsTab venues={venues} />}
 
         {tab === 'users' && auth.can('users.view') && <UsersTab auth={auth} />}

@@ -1,3 +1,27 @@
+export interface DashboardData {
+  revision: string;
+  now: number;
+  daily: { date: string; revenue: number }[];
+  events: {
+    id: string;
+    name: string;
+    date: string | null;
+    start: number;
+    capacity: number;
+    paid: number;
+    staff: number;
+    revenue: number;
+    todayPaid: number;
+    todayRevenue: number;
+    hourPaid: number;
+    hourRevenue: number;
+    held: number;
+    confirmed: number;
+    checkedIn: number;
+    changes: [number, number][];
+  }[];
+}
+
 import type {
   AdmissionSettings,
   Ticket,
@@ -543,6 +567,16 @@ export const api = {
       method: 'POST',
       headers: checkinHeaders(),
       body: JSON.stringify({ personIds }),
+    });
+  },
+
+  async getDashboard(signal: AbortSignal): Promise<DashboardData> {
+    return request('/api/tickets/stats/dashboard', { headers: authHeaders(), signal });
+  },
+
+  async waitForDashboard(revision: string, signal: AbortSignal): Promise<boolean> {
+    return request('/api/tickets/stats/changes?revision=' + encodeURIComponent(revision), {
+      headers: authHeaders(), signal,
     });
   },
 

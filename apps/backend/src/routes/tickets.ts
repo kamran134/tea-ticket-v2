@@ -1,4 +1,6 @@
 import { eventCutoff } from '../services/afisha';
+import { salesDashboard } from '../services/sales-dashboard';
+import { dashboardRevision, waitForDashboard } from '../services/dashboard-updates';
 import type { Furniture } from '../services/furniture';
 import { buyerFields } from '../services/buyerFields';
 import { Router, type RequestHandler } from 'express';
@@ -131,6 +133,23 @@ function withoutContactInfo<T extends { phone: string; email: string | null; buy
 async function assertTicketVenueAccess(ticket: { venueId: string }, actor: Actor): Promise<void> {
   await loadOwnedVenue(ticket.venueId, actor);
 }
+
+ticketsRouter.get('/stats/changes', requireAuth, requirePermission('stats.view'), async (req, res) => {
+  const controller = new AbortController();
+  res.once('close', () => controller.abort());
+  await waitForDashboard(String(req.query.revision), controller.signal);
+  if (!res.destroyed) res.set('Cache-Control', 'no-store').json({ success: true, data: true });
+});
+
+ticketsRouter.get('/stats/dashboard', requireAuth, requirePermission('stats.view'), async (req, res, next) => {
+  try {
+    const revision = dashboardRevision();
+    const data = await salesDashboard(venueReadWhere(actorOf(req)));
+    res.set('Cache-Control', 'no-store').json({ success: true, data: { ...data, revision } });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /api/tickets?status=PENDING&venueId=xxx  (admin only)
 ticketsRouter.get('/', requireAuth, requirePermission('tickets.view'), async (req, res) => {
