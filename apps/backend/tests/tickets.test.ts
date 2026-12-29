@@ -199,7 +199,10 @@ describe('Ticket registration', () => {
     expect(first.getCell('B3').value).toBe('+994501234567');
     expect(first.getCell('F3').value).toBe(2);
     await buy([2,3,4]).expect(201);
-    expect((await report()).getCell('F4').value).toBe(3);
+    const combined = await report();
+    expect(combined.getCell('F3').value).toBe(5);
+    expect(combined.getCell('E3').value).toBe('1, 2, 3, 4, 5');
+    expect(combined.getCell('A4').value).toBe('Всего мест — 5 · Столов — 1');
     await request(app).post(path + '/file').set(auth).send({format:'pdf',bookings:true}).expect(200).expect('Content-Type',/pdf/);
     await request(app).delete(path + '/' + link.id).set(auth).expect(200);
     await download().expect(400);
@@ -212,6 +215,35 @@ describe('Ticket registration', () => {
     expect(newZoneId).not.toBe(zoneId);
     expect(await prisma.seat.count({where:{zoneId:newZoneId}})).toBe(5);
     expect(await prisma.ticket.count({where:{venueId:copy.body.data.id}})).toBe(0);
+  });
+
+  it('lists the main buyer once across tables and keeps different buyers separate', async () => {
+    const { venueId, zoneId, table, seats } = await seedTableZone(4);
+    const other = await prisma.zoneTable.create({
+      data: { zoneId, number: 2, shape: 'ROUND', chairCount: 4 },
+    });
+    await syncTableSeats(prisma, other);
+    const chair = await prisma.seat.findFirstOrThrow({where:{tableId:other.id,posInSection:0}});
+    const base = {venueId, zoneId, zoneName:'VIP', phone:'+994501234567', price:25, status:'CONFIRMED' as const};
+    await prisma.ticket.createMany({data:[
+      {...base, groupId:'a', name:'Guest One', buyerName:'Buyer', tableId:other.id, seatId:chair.id},
+      {...base, groupId:'a', name:'Buyer', buyerName:'Buyer', tableId:table.id, seatId:seats[1].id},
+      {...base, groupId:'a', name:'Guest Two', buyerName:'Buyer', tableId:table.id, seatId:seats[0].id},
+      {...base, name:'Buyer', phone:'+994501234568', tableId:table.id, seatId:seats[2].id},
+      {...base, name:'Other', tableId:table.id, seatId:seats[3].id},
+    ]});
+    const { guestReport } = await import('../src/services/guest-report');
+    const venue = await prisma.venue.findUniqueOrThrow({where:{id:venueId}});
+    const book = new (await import('exceljs')).Workbook();
+    await book.xlsx.load(await guestReport(venue,false,'xlsx'));
+    const sheet = book.worksheets[0];
+    expect(sheet.rowCount).toBe(6);
+    const row = sheet.getRows(3,3)!.find(r => r.getCell(6).value === 3)!;
+    expect(row.getCell(1).value).toBe('Buyer');
+    expect(row.getCell(4).value).toBe('1, 2');
+    expect(row.getCell(5).value).toBe('Стол №1 · 1, 2\nСтол №2 · 1');
+    expect(row.getCell(5).alignment.wrapText).toBe(true);
+    expect(sheet.getCell('A6').value).toBe('Всего мест — 5 · Столов — 2');
   });
 
   it('copies contacts and closes links and sales two hours after start', async () => {

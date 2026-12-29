@@ -116,6 +116,8 @@ const EMAIL_STATUS_STYLE: Record<TicketEmailDeliveryStatus, { label: string; cla
   FAILED:     { label: 'Ошибка email',        className: 'text-red-700' },
 };
 
+const REFUND_BUTTON = 'ml-auto shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700';
+
 /** Confirmed tickets, including guests who already came in (refunded on a second confirmation). */
 function refundableTickets(tickets: Ticket[]): Ticket[] {
   return tickets.filter(t => t.status === 'CONFIRMED');
@@ -1307,14 +1309,26 @@ export function ManagePanel() {
                         </button>
                       )}
 
-                      <button
-                        onClick={() => copyTicketLink(t.id)}
-                        className="text-sm text-brand hover:underline block"
-                      >
-                        Скопировать ссылку на билет
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={() => copyTicketLink(t.id)}
+                          className="text-sm text-brand hover:underline text-left"
+                        >
+                          Скопировать ссылку на билет
+                        </button>
+                        {canRefundTickets && ownsVenue(t.venueId) && refundableTickets([t]).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setRefundTickets([t])}
+                            data-testid="ticket-refund"
+                            className={REFUND_BUTTON}
+                          >
+                            Вернуть деньги
+                          </button>
+                        )}
+                      </div>
 
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 empty:hidden">
                         {canEditTickets && ownsVenue(t.venueId) && (t.status === 'PENDING' || t.status === 'BOOKED') && (
                           <>
                             <button
@@ -1330,16 +1344,6 @@ export function ManagePanel() {
                               Отклонить
                             </button>
                           </>
-                        )}
-                        {canRefundTickets && ownsVenue(t.venueId) && refundableTickets([t]).length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setRefundTickets([t])}
-                            data-testid="ticket-refund"
-                            className="flex-1 py-2 bg-purple-700 text-white rounded-xl font-semibold hover:bg-purple-800 transition-colors text-sm"
-                          >
-                            Вернуть деньги
-                          </button>
                         )}
                       </div>
                     </div>
@@ -1428,12 +1432,24 @@ export function ManagePanel() {
                       </div>
                     )}
 
-                    <button
-                      onClick={() => copyTicketLink(group.key)}
-                      className="text-sm text-brand hover:underline block"
-                    >
-                      Скопировать ссылку на билет
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => copyTicketLink(group.key)}
+                        className="text-sm text-brand hover:underline text-left"
+                      >
+                        Скопировать ссылку на билет
+                      </button>
+                      {canRefundTickets && ownsVenue(primary.venueId) && refundableTickets(group.tickets).length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setRefundTickets(group.tickets)}
+                          data-testid="group-refund"
+                          className={REFUND_BUTTON}
+                        >
+                          Вернуть деньги
+                        </button>
+                      )}
+                    </div>
 
                     {canEditTickets && ownsVenue(primary.venueId) && (primary.status === 'PENDING' || primary.status === 'BOOKED') && (
                       <div className="flex gap-2">
@@ -1450,16 +1466,6 @@ export function ManagePanel() {
                           Отклонить группу
                         </button>
                       </div>
-                    )}
-                    {canRefundTickets && ownsVenue(primary.venueId) && refundableTickets(group.tickets).length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setRefundTickets(group.tickets)}
-                        data-testid="group-refund"
-                        className="w-full py-2 bg-purple-700 text-white rounded-xl font-semibold hover:bg-purple-800 transition-colors text-sm"
-                      >
-                        Вернуть деньги
-                      </button>
                     )}
                   </div>
                 );

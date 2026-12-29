@@ -12,41 +12,79 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
       seat: { select: { posInSection: true, rowNumber: true, numberInRow: true, number: true } },
     },
   });
-  const buyers = new Map<string, string>();
-  const rows = new Map<string, { name: string; phone: string; zone: string; table?: number; seats: string[]; count: number; status: string }>();
+  // Resolve legacy orders before filtering: the buyer's own seat may have been refunded.
+  const buyers = new Map<string, { name: string; phone: string }>();
+  for (const ticket of tickets) {
+    const order = ticket.groupId ?? ticket.id;
+    if (!buyers.has(order) || ticket.buyerName) {
+      buyers.set(order, { name: ticket.buyerName || ticket.name, phone: ticket.phone });
+    }
+  }
+
+  type Allocation = { zone: string; table?: number; seats: string[]; count: number; status: string };
+  type Buyer = { name: string; phone: string; allocations: Map<string, Allocation>; count: number };
+  const rows = new Map<string, Buyer>();
   const tables = new Set<string>();
   let total = 0;
   const now = new Date();
   for (const t of tickets) {
-    const order = t.groupId ?? t.id;
-    if (!buyers.has(order)) buyers.set(order, t.buyerName || t.name);
     if (t.status !== 'CONFIRMED' && !(bookings && (t.status === 'PENDING' ||
         (t.status === 'BOOKED' && (!t.expiresAt || t.expiresAt > now))))) continue;
-    const key = JSON.stringify([order, t.zoneId, t.tableId, t.status]);
-    const row = rows.get(key) ?? { name: buyers.get(order)!, phone: t.phone, zone: t.zoneName,
-      table: t.table?.number, seats: [] as string[], count: 0,
-      status: t.status === 'CONFIRMED' ? 'Подтверждён' : t.status === 'BOOKED' ? 'Бронь' : 'Ожидает' };
+    const order = t.groupId ?? t.id;
+    const buyer = buyers.get(order)!;
+    const phone = buyer.phone.replace(/\D/g, '');
+    const name = buyer.name.trim().replace(/\s+/g, ' ').toLowerCase();
+    const key = phone && name ? JSON.stringify([name, phone]) : order;
+    const row = rows.get(key) ?? { ...buyer, allocations: new Map<string, Allocation>(), count: 0 };
+    const location = JSON.stringify([t.zoneId, t.tableId, t.status]);
+    const part: Allocation = row.allocations.get(location) ?? {
+      zone: t.zoneName, table: t.table?.number, seats: [], count: 0,
+      status: t.status === 'CONFIRMED' ? 'Подтверждён' : t.status === 'BOOKED' ? 'Бронь' : 'Ожидает',
+    };
     if (t.tableId) tables.add(t.tableId);
-    if (t.seat) row.seats.push(t.tableId ? String(t.seat.posInSection + 1) :
+    if (t.seat) part.seats.push(t.tableId ? String(t.seat.posInSection + 1) :
       t.seat.rowNumber != null ? t.seat.rowNumber + '/' + (t.seat.numberInRow ?? t.seat.number) : String(t.seat.number));
+    part.count++;
+    row.allocations.set(location, part);
     row.count++;
     total++;
     rows.set(key, row);
   }
   const title = [venue.name, venue.date?.toLocaleString('ru-RU', { timeZone: 'Asia/Baku' })].filter(Boolean).join(' · ');
   const heading = ['Покупатель', 'Телефон', 'Зона', 'Стол', 'Места', 'Кол-во', 'Статус'];
-  const data = [...rows.values()].sort((a,b) => a.zone.localeCompare(b.zone) || (a.table ?? 0) - (b.table ?? 0))
-    .map(r => [r.name, r.phone, r.zone, r.table ?? '—', r.seats.sort((a,b) => a.localeCompare(b, 'ru', { numeric: true })).join(', ') || '—', r.count, r.status]);
+  const compare = (a: Allocation, b: Allocation) => a.zone.localeCompare(b.zone) || (a.table ?? 0) - (b.table ?? 0);
+  const data = [...rows.values()]
+    .map(row => ({ ...row, parts: [...row.allocations.values()].sort(compare) }))
+    .sort((a,b) => compare(a.parts[0], b.parts[0]) || a.name.localeCompare(b.name))
+    .map(({ name, phone, parts, count }) => {
+      const zones = [...new Set(parts.map(p => p.zone))];
+      const statuses = [...new Set(parts.map(p => p.status))];
+      const numbers = [...new Set(parts.map(p => p.table ?? '—'))];
+      const seats = parts.map(part => {
+        const places = part.seats.sort((a,b) => a.localeCompare(b, 'ru', { numeric: true })).join(', ');
+        return [
+          zones.length > 1 && part.zone,
+          numbers.length > 1 && part.table != null && 'Стол №' + part.table,
+          places || 'Без номера × ' + part.count,
+          statuses.length > 1 && part.status,
+        ].filter(Boolean).join(' · ');
+      });
+      return [name, phone, zones.join('\n'), numbers.length === 1 ? numbers[0] : numbers.join(', '),
+        seats.join('\n'), count, statuses.join('\n')];
+    });
   const summary = 'Всего мест — ' + total + ' · Столов — ' + tables.size;
   if (format === 'xlsx') {
     const book = new ExcelJS.Workbook();
     const sheet = book.addWorksheet('Гости', { views: [{ state: 'frozen', ySplit: 2 }] });
-    sheet.columns = [32, 23, 25, 10, 36, 11, 20].map(width => ({ width }));
+    sheet.columns = [32, 23, 25, 15, 52, 11, 20].map(width => ({ width }));
     sheet.addRow([title]);
     sheet.mergeCells('A1:G1');
     sheet.getRow(1).font = { bold: true, size: 14 };
     sheet.addRow(heading).font = { bold: true, color: { argb: 'FF126451' } };
-    sheet.addRows(data);
+    for (const values of data) {
+      const row = sheet.addRow(values);
+      row.alignment = { vertical: 'top', wrapText: true };
+    }
     sheet.addRow([summary]).font = { bold: true };
     sheet.mergeCells('A' + sheet.rowCount + ':G' + sheet.rowCount);
     sheet.autoFilter = 'A2:G2';
