@@ -1151,7 +1151,7 @@
   width: max-content;
   padding: 8px 12px;
   border-radius: 10px;
-  background: #fff;
+  background: rgb(255 255 255 / 80%);
   color: #25252a;
   font-size: 13px;
   line-height: 1.4;
@@ -1163,10 +1163,10 @@
 }
 
 .dark .seat-floating-tooltip {
-  background: #29292e;
+  background: rgb(41 41 46 / 80%);
   color: #f7f3e8;
   border-color: #62626a;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 50%);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 28%);
 }
 
 .seat-map-zoom {
