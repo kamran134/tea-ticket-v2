@@ -79,7 +79,9 @@ export function GiftsTab() {
       <h2 className="font-semibold text-lg">Купленные сертификаты · {data.orders.length}</h2>
       <input className={input} placeholder="Номер, имя, телефон или email" value={search} onChange={e => filter(e.target.value)}/>
       {data.orders.filter(o => [o.code,o.name,o.phone,o.email].join(' ').toLowerCase().includes(search.trim().toLowerCase())).map(o =>
-        <article data-clarity-mask="true" className="border border-gray-200 rounded-xl p-4 text-sm space-y-2 break-words" key={o.id}>
+        <article data-clarity-mask="true" key={o.id} className={`border rounded-xl p-4 text-sm space-y-2 break-words ${
+          o.concert ? 'bg-red-500/10 border-red-500/30' : 'bg-green-500/10 border-green-500/30'
+        }`}>
           <strong>{o.code} · {o.quantity} бил. · {o.price} ₼</strong>
           <div>{o.name} · {o.email} · {o.phone}</div>
           <div>До {giftDate(o.until)} · Письмо — {deliveryLabels[o.delivery] ?? 'Нет данных'}</div>

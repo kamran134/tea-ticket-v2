@@ -53,6 +53,7 @@ export interface GridTemplate extends GridTemplateSummary {
 export type Contacts = Record<'name' | 'address' | 'phone' | 'whatsapp' | 'instagram' | 'map' | 'website' | 'ru' | 'az' | 'en', string>;
 
 export interface Venue {
+  draft?: boolean;
   contacts?: Contacts | null;
   cancelled?: boolean;
   id: string;

@@ -49,6 +49,25 @@ async function createVenue(token: string, name: string) {
 }
 
 describe('Venue ownership', () => {
+  it('allows deleting drafts but never a published event that was hidden again', async () => {
+    await seedSystemRoles(prisma);
+    const admin = await seedSuperAdmin(prisma);
+    const headers = auth(admin.token);
+    const created = await request(app).post('/api/venues').set(headers)
+      .send({ name: 'Draft', active: false, date: futureEventDate().toISOString() }).expect(201);
+    expect(created.body.data.draft).toBe(true);
+    const path = '/api/venues/' + created.body.data.id;
+    for (const active of [true, false]) {
+      const updated = await request(app).patch(path).set(headers).send({ active }).expect(200);
+      expect(updated.body.data.draft).toBe(false);
+      await request(app).delete(path + '/draft').set(headers).expect(409);
+    }
+    const copy = await request(app).post(path + '/duplicate').set(headers).expect(201);
+    expect(copy.body.data.draft).toBe(true);
+    await request(app).delete('/api/venues/' + copy.body.data.id + '/draft').set(headers).expect(200);
+    expect(await prisma.venue.findUnique({ where: { id: copy.body.data.id } })).toBeNull();
+  });
+
   it('lets a Manager see only their own events; Super Admin sees all', async () => {
     await seedSystemRoles(prisma);
     const managerA = await seedAdminUser(prisma, {

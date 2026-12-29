@@ -372,7 +372,7 @@ export function ManagePanel() {
   const [step, setStep] = useState(0);
   const [savingEvent, setSavingEvent] = useState(false);
   const [poster, setPoster] = useState<File>();
-  const [list, setList] = useState<'active' | 'upcoming' | 'past'>('active');
+  const [list, setList] = useState<ReturnType<typeof eventTiming>>('active');
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setClock(Date.now()), 10000);
@@ -964,10 +964,10 @@ export function ManagePanel() {
 
             <div className="space-y-3">
               <div className="flex flex-wrap gap-2">
-                {(['active','upcoming','past'] as const).map((state,i) => <button key={state}
+                {(['active','upcoming','draft','past'] as const).map((state,i) => <button key={state}
                   aria-pressed={list === state} onClick={() => setList(state)}
                   className={'rounded-xl px-3 py-2 text-sm ' + (state === list ? 'bg-brand text-neutral-950' : 'bg-white')}>
-                  {['Активные','Предстоящие и скрытые','Архив'][i]} · {venues.filter(v => eventTiming(v, clock) === state).length}
+                  {['Активные','Предстоящие и скрытые','Черновики','Архив'][i]} · {venues.filter(v => eventTiming(v, clock) === state).length}
                 </button>)}
               </div>
               {venues.filter(v => eventTiming(v, clock) === list && [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => {
@@ -1074,7 +1074,7 @@ export function ManagePanel() {
                               <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                                 v.active ? 'bg-brand/10 text-brand' : 'bg-gray-100 text-gray-500'
                               }`}>
-                                {v.cancelled ? 'Отменено' : list === 'past' ? 'Завершено' : v.active ? 'Активно' : 'Скрыто'}
+                                {v.cancelled ? 'Отменено' : list === 'past' ? 'Завершено' : list === 'draft' ? 'Черновик' : v.active ? 'Активно' : 'Скрыто'}
                               </span>
                               {v.salesDisabled && (
                                 <span
@@ -1143,7 +1143,7 @@ export function ManagePanel() {
                       </div>
                     </div>
                     <div className="event-actions">
-                      <EventActionGroup title="Билеты и вход">
+                      {list !== 'draft' && <EventActionGroup title="Билеты и вход">
                         {auth.can('tickets.view') && (
                           <button onClick={() => { setFilterVenueId(v.id); setTab('tickets'); }}>Билеты</button>
                         )}
@@ -1153,7 +1153,7 @@ export function ManagePanel() {
                         {canManage && (
                           <button onClick={() => setCheckinPassesVenue(v)}>Ссылка контролёру</button>
                         )}
-                      </EventActionGroup>
+                      </EventActionGroup>}
                       <EventActionGroup title="Страница">
                         {canManage && <button onClick={() => startEditVenue(v)}>Редактировать</button>}
                         {canManage && (
@@ -1182,7 +1182,7 @@ export function ManagePanel() {
                                 const copy = await adminRequest<Venue>('venues/' + v.id + '/duplicate','POST');
                                 setVenues(prev => [copy,...prev]);
                                 setVenueSearch('');
-                                setList('upcoming');
+                                setList(eventTiming(copy));
                                 startEditVenue(copy);
                               } catch (e) { toast.error(errMsg(e)); }
                             })}>Дублировать</button>}
@@ -1195,7 +1195,23 @@ export function ManagePanel() {
                           <button onClick={() => toggleVenueActive(v.id, !v.active)}>
                             {v.active ? 'Скрыть' : 'Опубликовать'}
                           </button>
-                          <button className="text-red-600" onClick={() => setPendingConfirm({
+                          {list === 'draft' ? (
+                            <button className="text-red-600" onClick={() => setPendingConfirm({
+                              title: 'Удалить черновик?',
+                              message: 'Черновик «' + v.name + '» и его схема зала будут удалены без возможности восстановления.',
+                              cancelLabel: 'Назад',
+                              confirmLabel: 'Удалить',
+                              onConfirm: async () => {
+                                try {
+                                  await adminRequest('venues/' + v.id + '/draft', 'DELETE');
+                                  setVenues(prev => prev.filter(item => item.id !== v.id));
+                                  if (selectedVenueId === v.id) setSelectedVenueId('');
+                                  if (editingVenueId === v.id) setEditingVenueId(null);
+                                  toast.success('Черновик удалён');
+                                } catch (e) { toast.error(errMsg(e)); }
+                              },
+                            })}>Удалить черновик</button>
+                          ) : <button className="text-red-600" onClick={() => setPendingConfirm({
                             title: 'Отменить мероприятие?',
                             message: '«' + v.name + '» исчезнет с сайта и перейдёт в архив без возможности восстановления. Ссылки для контролёров и доступа к списку гостей перестанут работать. Билеты сохранятся. Уведомить гостей и оформить возвраты нужно отдельно. Если нужно временно убрать страницу с сайта, выберите «Скрыть».',
                             cancelLabel: 'Назад',
@@ -1207,7 +1223,7 @@ export function ManagePanel() {
                                 toast.success('Мероприятие в архиве');
                               } catch (e) { toast.error(errMsg(e)); }
                             },
-                          })}>Отменить мероприятие</button>
+                          })}>Отменить мероприятие</button>}
                         </EventActionGroup>
                       )}
                     </div>
@@ -1502,7 +1518,7 @@ export function ManagePanel() {
             </select>
 
             {selectedVenue && !selectedVenue.active && <div className="flex flex-wrap justify-between gap-3 p-3 rounded-lg bg-white">
-              <span>Черновик · перед публикацией сохраните схему</span>
+              <span>{selectedVenue.draft ? 'Черновик' : 'Скрыто'} · перед публикацией сохраните схему</span>
               <button className="font-semibold" onClick={() => void toggleVenueActive(selectedVenue.id, true)}>Опубликовать</button>
             </div>}
             {selectedVenue?.generalAdmission && (

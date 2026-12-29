@@ -398,6 +398,16 @@
   background-color: #27272a;
 }
 
+.app-bg .admin-event-card--draft {
+  background-color: #e5eaf2;
+  border: 1px solid #b4c1d5;
+}
+
+.dark .app-bg .admin-event-card--draft {
+  background-color: #292f39;
+  border-color: #475569;
+}
+
 .app-bg .admin-event-card--active {
   background-color: #d0dfc9;
   border: 1px solid #9db995;

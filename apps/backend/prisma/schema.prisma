@@ -151,6 +151,7 @@ model Venue {
   slug             String        @unique
   date             DateTime?
   active           Boolean       @default(true)
+  draft            Boolean       @default(false)
   // Announced without a date or place yet. The public list shows it as "soon".
   soon             Boolean       @default(false)
   // Listing only: the venue sells tickets itself, so the page shows the description

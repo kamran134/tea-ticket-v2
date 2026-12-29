@@ -160,6 +160,7 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
           contacts: parsed.data.contacts ?? undefined,
           name: parsed.data.name,
           active: parsed.data.active ?? true,
+          draft: parsed.data.active === false,
           date,
           soon: parsed.data.soon === true,
           salesDisabled: parsed.data.salesDisabled === true,
@@ -255,9 +256,14 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
     }
 
     const venue = await prisma.$transaction(async tx => {
-      const [current] = await tx.$queryRaw<{date: Date | null; cancelled: boolean}[]>`SELECT date, cancelled FROM "Venue" WHERE id = ${req.params.id} FOR UPDATE`;
-      if (current.cancelled || (current.date && current.date <= eventCutoff())) {
+      const [current] = await tx.$queryRaw<{date: Date | null; cancelled: boolean; draft: boolean}[]>`SELECT date, cancelled, draft FROM "Venue" WHERE id = ${req.params.id} FOR UPDATE`;
+      if (!current) throw new AppError(ErrorCodes.NOT_FOUND, 'Мероприятие не найдено', 404);
+      if (current.cancelled || (!current.draft && current.date && current.date <= eventCutoff())) {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Мероприятие в архиве', 409);
+      }
+      const nextDate = schedule.date === undefined ? current.date : schedule.date;
+      if (current.draft && rest.active && nextDate && nextDate <= eventCutoff()) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Обновите дату перед публикацией', 409);
       }
       await applyGeneralAdmission(tx, req.params.id, { generalAdmission, admission });
       return tx.venue.update({
@@ -265,6 +271,7 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
         data: {
           contacts: contacts === null ? Prisma.DbNull : contacts,
           ...rest,
+          ...(rest.active && { draft: false }),
           ...schedule,
           ...(normalizedSlug !== undefined && { slug: normalizedSlug }),
           ...(normalizedDescription !== undefined && { description: normalizedDescription }),
@@ -299,7 +306,7 @@ venuesRouter.post('/:id/duplicate', requireAuth, requirePermission('events.creat
         include: { zones: { include: { tables: true, seats: true } } },
       });
       const draft = await tx.venue.create({ data: {
-        name: source.name, slug: generateSoonSlug(source.name), active: false, soon: true,
+        name: source.name, slug: generateSoonSlug(source.name), active: false, draft: true, soon: true,
         createdById: actor.id, salesDisabled: source.salesDisabled, currency: source.currency,
         venueName: source.venueName, venueAddress: source.venueAddress, ageRating: source.ageRating,
         description: source.description, descriptionAz: source.descriptionAz, descriptionEn: source.descriptionEn,
@@ -333,12 +340,31 @@ venuesRouter.post('/:id/duplicate', requireAuth, requirePermission('events.creat
   }
 });
 
+venuesRouter.delete('/:id/draft', requireAuth, requirePermission('events.edit'), async (req, res, next) => {
+  try {
+    const actor = actorOf(req);
+    const id = req.params.id;
+    await loadOwnedVenue(id, actor);
+    const deleted = await prisma.venue.deleteMany({
+      where: { id, draft: true, active: false, cancelled: false, tickets: { none: {} }, guestLinks: { none: {} } },
+    });
+    if (!deleted.count) {
+      return fail(res, 409, ErrorCodes.VALIDATION_ERROR, 'Удалить можно только черновик без билетов и гостевых ссылок');
+    }
+    await recordAudit({ action: AuditActions.VENUE_DELETE, actor, resource: 'venue', resourceId: id, req });
+    res.json({ success: true, data: { id } });
+  } catch (err) {
+    if (err instanceof AppError) return failApp(res, err);
+    next(err);
+  }
+});
+
 venuesRouter.post('/:id/cancel', requireAuth, requirePermission('events.edit'), async (req, res) => {
   try {
     const actor = actorOf(req);
     const id = req.params.id;
     await loadOwnedVenue(id, actor);
-    const venue = await prisma.venue.update({ where: { id }, data: { active: false, cancelled: true } });
+    const venue = await prisma.venue.update({ where: { id }, data: { active: false, draft: false, cancelled: true } });
     await recordAudit({ action: AuditActions.CANCEL, actor, resource: 'venue', resourceId: id, req });
     res.json({ success: true, data: venue });
   } catch (err) {

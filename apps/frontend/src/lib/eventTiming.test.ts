@@ -6,6 +6,12 @@ const past = '2026-12-22T12:00:00Z';
 const future = '2026-12-24T12:00:00Z';
 
 describe('event timing', () => {
+  it('keeps unpublished drafts editable even after the scheduled date', () => {
+    for (const date of [null, past, future]) {
+      expect(eventTiming({ date, active: false, draft: true }, now)).toBe('draft');
+    }
+  });
+
   it('hides an event exactly two hours after it starts', () => {
     const venue = { date: past, active: true };
     const end = Date.parse(past) + 7_200_000;

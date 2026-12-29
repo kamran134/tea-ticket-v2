@@ -1,10 +1,11 @@
 import type { Venue } from '../types';
 
-type EventTiming = 'active' | 'upcoming' | 'past';
+type EventTiming = 'active' | 'upcoming' | 'draft' | 'past';
 
 export const EVENT_VISIBILITY_MS = 2 * 60 * 60 * 1000;
-export function eventTiming(venue: Pick<Venue, 'date' | 'active' | 'cancelled'>, now = Date.now()): EventTiming {
+export function eventTiming(venue: Pick<Venue, 'date' | 'active' | 'cancelled' | 'draft'>, now = Date.now()): EventTiming {
   if (venue.cancelled) return 'past';
+  if (venue.draft && !venue.active) return 'draft';
   const time = venue.date ? new Date(venue.date).getTime() : NaN;
   if (Number.isFinite(time) && time + EVENT_VISIBILITY_MS <= now) return 'past';
   return venue.active ? 'active' : 'upcoming';
