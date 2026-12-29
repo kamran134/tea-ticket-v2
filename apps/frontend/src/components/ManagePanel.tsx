@@ -1,6 +1,7 @@
 import { GiftsTab } from './admin/GiftsTab';
 import { effectivePosterSrc } from '../lib/posters';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { Children, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import './admin/event-actions.css';
 import { ContactEditor } from './admin/ContactEditor';
 import { GuestDialog } from './admin/GuestDialog';
 import { api, adminRequest } from '../services/api';
@@ -46,6 +47,16 @@ import { CheckinPassesDialog } from './admin/CheckinPassesDialog';
 import { PaymentIssuesPanel } from './admin/PaymentIssuesPanel';
 import { PickerInput } from './PickerInput';
 import { eventTiming, nearestVenueId } from '../lib/eventTiming';
+
+function EventActionGroup({ title, children }: { title: string; children: ReactNode }) {
+  if (!Children.toArray(children).length) return null;
+  return (
+    <div className="event-action-group" role="group" aria-label={title}>
+      <h4 className="text-xs font-semibold">{title}</h4>
+      {children}
+    </div>
+  );
+}
 
 type PendingConfirm = {
   title: string;
@@ -957,9 +968,11 @@ export function ManagePanel() {
                   {['Активные','Предстоящие и скрытые','Архив'][i]} · {venues.filter(v => eventTiming(v, clock) === state).length}
                 </button>)}
               </div>
-              {venues.filter(v => eventTiming(v, clock) === list && [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => (
+              {venues.filter(v => eventTiming(v, clock) === list && [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => {
+                const canManage = list !== 'past' && canEditEvents && ownsVenue(v.id);
+                return (
                 <div key={v.id} className={`admin-event-card admin-event-card--${eventTiming(v)} rounded-xl shadow-sm p-4`}>
-                  <div className={'flex justify-between items-start gap-3 ' + (editingVenueId === v.id ? 'flex-col lg:flex-row' : '')}>
+                  <div className={'flex flex-col gap-3 ' + (editingVenueId === v.id ? '' : 'xl:flex-row xl:justify-between')}>
                     <div className={'flex gap-3 min-w-0 ' + (editingVenueId === v.id ? 'w-full' : '')}>
                       {effectivePosterSrc(v) ? (
                         <img
@@ -1127,81 +1140,79 @@ export function ManagePanel() {
                         )}
                       </div>
                     </div>
-                    <div className="flex flex-col items-end gap-1.5 ml-4 shrink-0">
-                      {auth.can('tickets.view') && <button className="text-xs hover:underline" onClick={() => { setFilterVenueId(v.id); setTab('tickets'); }}>Билеты</button>}
-                      {list !== 'past' && canEditEvents && ownsVenue(v.id) && !v.generalAdmission && !v.salesDisabled &&
-                        <button className="text-xs hover:underline" onClick={() => { setSelectedVenueId(v.id); setTab('gridmap'); }}>Схема и цены</button>}
-                      {auth.can('tickets.export') && auth.can('tickets.view') && ownsVenue(v.id) &&
-                        <button className="text-xs text-brand hover:underline" onClick={() => setGuests(v)}>Список гостей</button>}
-                      {list === 'past' && canCreateEvents && canEditEvents && ownsVenue(v.id) &&
-                        <button className="text-xs hover:underline" onClick={() => requestConfirm('Создать копию?',
-                          'Скопируем описание, контакты, постер, цены и схему зала в скрытый черновик без даты и билетов.', async () => {
-                            try {
-                              const copy = await adminRequest<Venue>('venues/' + v.id + '/duplicate','POST');
-                              setVenues(prev => [copy,...prev]);
-                              setVenueSearch('');
-                              setList('upcoming');
-                              startEditVenue(copy);
-                            } catch (e) { toast.error(errMsg(e)); }
-                          })}>Дублировать</button>}
-                      {list !== 'past' && v.active && (
-                        <button
-                          onClick={() => copyRegistrationLink(v.slug)}
-                          className="text-xs text-brand hover:underline"
-                        >
-                          Скопировать ссылку
-                        </button>
-                      )}
-                      {list !== 'past' && canEditEvents && ownsVenue(v.id) && (
-                        <>
-                      <button
-                        onClick={() => startEditVenue(v)}
-                        className="text-xs text-gray-400 hover:text-brand"
-                      >
-                        Редактировать
-                      </button>
-                      <button
-                        onClick={() => setCheckinPassesVenue(v)}
-                        className="text-xs text-gray-400 hover:text-brand"
-                      >
-                        Ссылка контролёру
-                      </button>
-                      <label className="text-xs text-gray-400 hover:text-brand cursor-pointer">
-                        {uploadingPosterId === v.id ? 'Загрузка...' : v.posterImage ? 'Сменить постер' : 'Загрузить постер'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          disabled={uploadingPosterId === v.id}
-                          onChange={e => {
-                            const file = e.target.files?.[0];
-                            if (file) uploadPoster(v.id, file);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
-                      <button
-                        onClick={() => toggleVenueActive(v.id, !v.active)}
-                        className={`text-xs hover:underline ${
-                          v.active ? 'text-gray-400 hover:text-red-500' : 'text-brand'
-                        }`}
-                      >
-                        {v.active ? 'Скрыть' : 'Опубликовать'}
-                      </button>
-                      <button className="text-xs text-red-600" onClick={() => requestConfirm('Отменить мероприятие?',
-                        '«' + v.name + '» перейдёт в архив без возможности восстановления. Возвраты оформляются отдельно.', async () => {
-                          try {
-                            const updated = await adminRequest<Venue>('venues/' + v.id + '/cancel','POST');
-                            setVenues(prev => prev.map(item => item.id === v.id ? updated : item));
-                            toast.success('Мероприятие в архиве');
-                          } catch (e) { toast.error(errMsg(e)); }
-                        })}>Отменить мероприятие</button>
-                        </>
+                    <div className="event-actions">
+                      <EventActionGroup title="Билеты и вход">
+                        {auth.can('tickets.view') && (
+                          <button onClick={() => { setFilterVenueId(v.id); setTab('tickets'); }}>Билеты</button>
+                        )}
+                        {auth.can('tickets.export') && auth.can('tickets.view') && ownsVenue(v.id) && (
+                          <button onClick={() => setGuests(v)}>Список гостей</button>
+                        )}
+                        {canManage && (
+                          <button onClick={() => setCheckinPassesVenue(v)}>Ссылка контролёру</button>
+                        )}
+                      </EventActionGroup>
+                      <EventActionGroup title="Страница">
+                        {canManage && <button onClick={() => startEditVenue(v)}>Редактировать</button>}
+                        {canManage && (
+                          <label>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              disabled={uploadingPosterId === v.id}
+                              onChange={e => {
+                                const file = e.target.files?.[0];
+                                if (file) uploadPoster(v.id, file);
+                                e.target.value = '';
+                              }}
+                            />
+                            {uploadingPosterId === v.id ? 'Загрузка...' : v.posterImage ? 'Сменить постер' : 'Загрузить постер'}
+                          </label>
+                        )}
+                        {list !== 'past' && v.active && (
+                          <button onClick={() => copyRegistrationLink(v.slug)}>Скопировать ссылку</button>
+                        )}
+                        {list === 'past' && canCreateEvents && canEditEvents && ownsVenue(v.id) &&
+                          <button onClick={() => requestConfirm('Создать копию?',
+                            'Скопируем описание, контакты, постер, цены и схему зала в скрытый черновик без даты и билетов.', async () => {
+                              try {
+                                const copy = await adminRequest<Venue>('venues/' + v.id + '/duplicate','POST');
+                                setVenues(prev => [copy,...prev]);
+                                setVenueSearch('');
+                                setList('upcoming');
+                                startEditVenue(copy);
+                              } catch (e) { toast.error(errMsg(e)); }
+                            })}>Дублировать</button>}
+                      </EventActionGroup>
+                      {canManage && (
+                        <EventActionGroup title="Продажи и статус">
+                          {!v.generalAdmission && !v.salesDisabled && (
+                            <button onClick={() => { setSelectedVenueId(v.id); setTab('gridmap'); }}>Схема и цены</button>
+                          )}
+                          <button onClick={() => toggleVenueActive(v.id, !v.active)}>
+                            {v.active ? 'Скрыть' : 'Опубликовать'}
+                          </button>
+                          <button className="text-red-600" onClick={() => setPendingConfirm({
+                            title: 'Отменить мероприятие?',
+                            message: '«' + v.name + '» исчезнет с сайта и перейдёт в архив без возможности восстановления. Ссылки для контролёров и доступа к списку гостей перестанут работать. Билеты сохранятся. Уведомить гостей и оформить возвраты нужно отдельно. Если нужно временно убрать страницу с сайта, выберите «Скрыть».',
+                            cancelLabel: 'Назад',
+                            confirmLabel: 'Да, отменить',
+                            onConfirm: async () => {
+                              try {
+                                const updated = await adminRequest<Venue>('venues/' + v.id + '/cancel','POST');
+                                setVenues(prev => prev.map(item => item.id === v.id ? updated : item));
+                                toast.success('Мероприятие в архиве');
+                              } catch (e) { toast.error(errMsg(e)); }
+                            },
+                          })}>Отменить мероприятие</button>
+                        </EventActionGroup>
                       )}
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
