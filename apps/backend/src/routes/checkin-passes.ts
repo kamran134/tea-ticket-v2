@@ -53,10 +53,10 @@ checkinPassesRouter.post('/', async (req, res) => {
     const { venueId } = req.params as { venueId: string };
     const actor = actorOf(req);
     await loadOwnedVenue(venueId, actor);
-    const venue = await prisma.venue.findUniqueOrThrow({ where: { id: venueId }, select: { date: true } });
+    const venue = await prisma.venue.findUniqueOrThrow({ where: { id: venueId }, select: { date: true, cancelled: true } });
 
     const expiresAt = passExpiry(venue.date);
-    if (expiresAt <= new Date()) {
+    if (venue.cancelled || expiresAt <= new Date()) {
       return fail(res, 400, ErrorCodes.VALIDATION_ERROR, 'Мероприятие уже прошло — ссылку выдать нельзя');
     }
 

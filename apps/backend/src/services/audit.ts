@@ -22,6 +22,10 @@ export const AuditActions = {
   ROLE_UPDATE: 'roles.update',
   ROLE_DELETE: 'roles.delete',
 
+  CANCEL: 'events.cancel',
+  EXPORT: 'guests.download',
+  ISSUE: 'guests.create',
+  REVOKE: 'guests.revoke',
   VENUE_CREATE: 'events.create',
   VENUE_DELETE: 'events.delete',
   PROMO_CREATE: 'promos.create',

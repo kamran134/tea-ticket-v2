@@ -1,3 +1,27 @@
+export interface DashboardData {
+  revision: string;
+  now: number;
+  daily: { date: string; revenue: number }[];
+  events: {
+    id: string;
+    name: string;
+    date: string | null;
+    start: number;
+    capacity: number;
+    paid: number;
+    staff: number;
+    revenue: number;
+    todayPaid: number;
+    todayRevenue: number;
+    hourPaid: number;
+    hourRevenue: number;
+    held: number;
+    confirmed: number;
+    checkedIn: number;
+    changes: [number, number][];
+  }[];
+}
+
 import type {
   AdmissionSettings,
   Ticket,
@@ -110,6 +134,25 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new ApiError(err.code, err.message);
   }
   return json.data;
+}
+
+export function adminRequest<T>(path: string, method = 'GET', body?: unknown) {
+  return request<T>('/api/' + path, { method, headers: authHeaders(), body: JSON.stringify(body) });
+}
+
+export async function downloadGuests(path: string, body: unknown, admin = false) {
+  const response = await fetch(API_URL + '/api/guests/' + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(admin ? authHeaders() : {}) },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error('Ссылка недействительна или срок её действия истёк');
+  const blob = await response.blob();
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  const encoded = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  link.download = encoded ? decodeURIComponent(encoded) : 'guests.' + (blob.type.includes('pdf') ? 'pdf' : 'xlsx');
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
 function authHeaders(): Record<string, string> {
@@ -277,13 +320,6 @@ export const api = {
     });
   },
 
-  async deleteVenue(id: string): Promise<{ deleted: boolean }> {
-    return request(`/api/venues/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: authHeaders(),
-    });
-  },
-
   async toggleVenue(id: string, active: boolean): Promise<Venue> {
     return request(`/api/venues/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -306,6 +342,7 @@ export const api = {
     ageRating?: string | null;
     venueName?: string | null;
     venueAddress?: string | null;
+    contacts?: Venue['contacts'];
   }): Promise<Venue> {
     return request(`/api/venues/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -533,18 +570,21 @@ export const api = {
     });
   },
 
+  async getDashboard(signal: AbortSignal): Promise<DashboardData> {
+    return request('/api/tickets/stats/dashboard', { headers: authHeaders(), signal });
+  },
+
+  async waitForDashboard(revision: string, signal: AbortSignal): Promise<boolean> {
+    return request('/api/tickets/stats/changes?revision=' + encodeURIComponent(revision), {
+      headers: authHeaders(), signal,
+    });
+  },
+
   async getTickets(venueId?: string, status?: TicketStatus): Promise<Ticket[]> {
     const params = new URLSearchParams();
     if (venueId) params.set('venueId', venueId);
     if (status) params.set('status', status);
     return request(`/api/tickets?${params.toString()}`, { headers: authHeaders() });
-  },
-
-  async deleteTicket(id: string): Promise<{ deleted: boolean }> {
-    return request(`/api/tickets/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: authHeaders(),
-    });
   },
 
   async updateTicketStatus(id: string, status: 'CONFIRMED' | 'REJECTED'): Promise<Ticket> {
@@ -584,6 +624,7 @@ export const api = {
     ageRating?: string | null;
     venueName?: string | null;
     venueAddress?: string | null;
+    contacts?: Venue['contacts'];
   }): Promise<Venue> {
     const ageRating = data.ageRating?.trim() || null;
     return request('/api/venues', {
@@ -604,6 +645,7 @@ export const api = {
         ...(ageRating ? { ageRating } : {}),
         venueName: data.venueName ?? null,
         venueAddress: data.venueAddress ?? null,
+        contacts: data.contacts,
       }),
     });
   },

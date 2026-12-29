@@ -1,0 +1,72 @@
+.event-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.event-actions:empty {
+  display: none;
+}
+
+.event-action-group {
+  flex: 1 1 11rem;
+  display: grid;
+  gap: .25rem;
+  padding: .5rem;
+  border-radius: .75rem;
+  background: rgb(0 0 0 / 6%);
+}
+
+.event-action-group h4 {
+  padding: 0 .25rem .125rem;
+}
+
+.event-action-group :is(button, label) {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: .75rem;
+  min-height: 2rem;
+  padding: .25rem;
+  border-radius: .45rem;
+  background: rgb(255 255 255 / 55%);
+}
+
+.dark .event-action-group :is(button, label) {
+  background: rgb(255 255 255 / 8%);
+}
+
+.event-action-group :is(button, label):is(:hover, :focus-within) {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+@media (min-width: 1280px) {
+  .event-actions {
+    flex: none;
+    align-self: flex-end;
+  }
+
+  .event-action-group {
+    flex: none;
+    width: 11.5rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .event-action-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-basis: 100%;
+  }
+
+  .event-action-group h4,
+  .event-action-group > :last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+
+  .event-action-group :is(button, label) {
+    min-height: 2.5rem;
+    text-align: center;
+    line-height: 1.2;
+  }
+}

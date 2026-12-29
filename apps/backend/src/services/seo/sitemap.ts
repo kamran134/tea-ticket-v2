@@ -1,3 +1,4 @@
+import { eventCutoff } from '../afisha';
 import type { PrismaClient } from '@prisma/client';
 import { escapeHtml } from '../open-graph';
 import { DEFAULT_SEO_LANG, localizedUrl, SEO_LANGS } from './locale';
@@ -11,7 +12,7 @@ export interface SitemapEntry {
 export async function loadSitemapEntries(prisma: PrismaClient, now = new Date()): Promise<SitemapEntry[]> {
   // Past concerts keep their URL for old links but are noindex, so they are not listed.
   const venues = await prisma.venue.findMany({
-    where: { active: true, date: { gte: now } },
+    where: { active: true, date: { gt: eventCutoff(now) } },
     select: { slug: true },
     orderBy: { date: 'asc' },
   });

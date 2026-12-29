@@ -206,7 +206,7 @@ describe('Venue ownership', () => {
       .expect(200);
   });
 
-  it('deletes an event and its tickets, and refuses a manager', async () => {
+  it('keeps events and tickets even for Super Admin', async () => {
     await seedSystemRoles(prisma);
     const manager = await seedAdminUser(prisma, {
       email: 'a@test.local',
@@ -223,12 +223,12 @@ describe('Venue ownership', () => {
     await registerTicket(app, venue.id, zone.body.data.id);
 
     const denied = await request(app).delete(`/api/venues/${venue.id}`).set(auth(manager.token));
-    expectError(denied, 403, ErrorCodes.FORBIDDEN);
+    expect(denied.status).toBe(404);
 
-    await request(app).delete(`/api/venues/${venue.id}`).set(auth(superAdmin.token)).expect(200);
-    expect(await prisma.venue.findUnique({ where: { id: venue.id } })).toBeNull();
-    expect(await prisma.ticket.count({ where: { venueId: venue.id } })).toBe(0);
-    expect(await prisma.zone.count({ where: { venueId: venue.id } })).toBe(0);
+    await request(app).delete(`/api/venues/${venue.id}`).set(auth(superAdmin.token)).expect(404);
+    expect(await prisma.venue.findUnique({ where: { id: venue.id } })).not.toBeNull();
+    expect(await prisma.ticket.count({ where: { venueId: venue.id } })).toBe(1);
+    expect(await prisma.zone.count({ where: { venueId: venue.id } })).toBe(1);
   });
 
   it('lets a role with events.viewall read every event but change only its own', async () => {

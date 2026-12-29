@@ -2,6 +2,7 @@ import type { CartItem } from '../types';
 
 export interface CartLine {
   key: string;
+  bundle?: string;
   zoneId: string;
   zoneName: string;
   price: number;
@@ -39,6 +40,24 @@ export function toggleSeatInCart(
   }];
 }
 
+// Checkout retains individual chairs. In the basket one removal affects a whole bundle.
+export function basketRows(cart: CartLine[]): CartLine[] {
+  const rows: CartLine[] = [];
+  const groups = new Map<string, CartLine>();
+  for (const line of cart) {
+    const existing = line.bundle ? groups.get(line.bundle) : undefined;
+    if (existing) {
+      existing.quantity += line.quantity;
+      existing.seatLabel += ', ' + line.seatLabel;
+    } else {
+      const row = { ...line };
+      if (line.bundle) groups.set(line.bundle,row);
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
 export function cartSeatIds(cart: CartLine[]): string[] {
   return cart.filter(l => l.seatId).map(l => l.seatId!);
 }
@@ -54,7 +73,8 @@ export function cartTotal(cart: CartLine[]): number {
 export function pruneOccupiedSeats(cart: CartLine[], occupiedIds: Iterable<string>): CartLine[] {
   const occupied = occupiedIds instanceof Set ? occupiedIds : new Set(occupiedIds);
   if (occupied.size === 0) return cart;
-  return cart.filter(l => !l.seatId || !occupied.has(l.seatId));
+  const broken = new Set(cart.filter(l => l.bundle && l.seatId && occupied.has(l.seatId)).map(l => l.bundle));
+  return cart.filter(l => (!l.bundle || !broken.has(l.bundle)) && (!l.seatId || !occupied.has(l.seatId)));
 }
 
 export function toCheckoutItems(cart: CartLine[]): CartItem[] {

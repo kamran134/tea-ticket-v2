@@ -308,11 +308,12 @@ describe('GET /api/seo', () => {
     expect(res.text).toContain('href="https://tickets.birmanat.band/?lang=az"');
   });
 
-  it('serves a past concert as a "has passed" page', async () => {
-    db.venue.findFirst.mockResolvedValue({ ...makeEvent({ slug: 'old', date: new Date('2020-01-01') }), id: 'v0' });
-    const res = await request(app).get('/api/seo/body/e/old').expect(200);
-    expect(res.text).toContain('Этот концерт прошёл');
-    expect(db.zone.findMany).not.toHaveBeenCalled();
+  it('keeps offers available one hour after the start', async () => {
+    db.venue.findFirst.mockResolvedValue({ ...makeEvent({ slug: 'ongoing', date: new Date(Date.now() - 3600000) }), id: 'v0' });
+    db.zone.findMany.mockResolvedValue([]);
+    const res = await request(app).get('/api/seo/body/e/ongoing').expect(200);
+    expect(res.text).not.toContain('Этот концерт прошёл');
+    expect(db.zone.findMany).toHaveBeenCalled();
   });
 
   it('serves a noindex head for an unknown event', async () => {
@@ -343,7 +344,7 @@ describe('GET /api/seo', () => {
       .expect(200);
     expect(res.headers['content-type']).toMatch(/application\/xml/);
     expect(res.text).toContain('<loc>https://tickets.birmanat.band/e/soon</loc>');
-    expect(db.venue.findMany.mock.calls[0][0].where).toMatchObject({ active: true, date: { gte: expect.any(Date) } });
+    expect(db.venue.findMany.mock.calls[0][0].where).toMatchObject({ active: true, date: { gt: expect.any(Date) } });
     expect(res.text).toContain('/refund-policy');
   });
 });

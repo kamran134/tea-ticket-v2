@@ -1,3 +1,4 @@
+import { eventTiming, EVENT_VISIBILITY_MS } from '../lib/eventTiming';
 import { isZoneCell } from './grid/gridGeometry';
 import { DepositDialog, depositTerms, useDepositDescription } from './Deposits';
 import { effectivePosterSrc } from '../lib/posters';
@@ -11,6 +12,7 @@ import { api } from '../services/api';
 import type { PromoQuote, Venue, Zone, Seat, ZoneTable } from '../types';
 import { formatPrice } from '../types';
 import {
+  basketRows,
   cartCount as countCart,
   cartSeatIds as idsFromCart,
   cartTotal as sumCart,
@@ -21,6 +23,7 @@ import {
 } from '../lib/cart';
 import { trackAddToCart, trackInitiateCheckout, trackViewContent } from '../lib/analytics';
 import { SeatPicker } from './SeatPicker';
+import { chairGroup } from '../lib/seatGroups';
 import { TablePicker } from './TablePicker';
 import { VenueGridMap } from './VenueGridMap';
 import { PromoCodeField } from './PromoCodeField';
@@ -44,7 +47,7 @@ interface Props {
 
 
 function isPastEvent(venue: Venue): boolean {
-  return venue.date !== null && new Date(venue.date).getTime() < Date.now();
+  return eventTiming(venue) === 'past';
 }
 
 export function RegisterForm({ slug, gift, onBooked }: Props) {
@@ -52,6 +55,19 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
   const depositDescription = useDepositDescription();
   const { t, i18n } = useTranslation();
   const [venue, setVenue] = useState<Venue | null>(null);
+  useEffect(() => {
+    if (!venue?.date || isPastEvent(venue)) return;
+    const end = Date.parse(venue.date) + EVENT_VISIBILITY_MS;
+    if (!Number.isFinite(end)) return;
+    let timer: number;
+    const check = () => {
+      const remaining = end - Date.now();
+      if (remaining <= 0) setVenue({ ...venue, active: false });
+      else timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
+    };
+    check();
+    return () => window.clearTimeout(timer);
+  }, [venue]);
   const [venueNotFound, setVenueNotFound] = useState(false);
   const [zones, setZones] = useState<Zone[]>([]);
   const [zonesLoaded, setZonesLoaded] = useState(false);
@@ -93,7 +109,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
           day: venue.date ? formatEventDay(venue.date) : t('common.soon'),
         })
       : t('titles.register');
-  }, [t, venue]);
+  }, [t, venue, gift]);
 
   useEffect(() => {
     api.getVenueBySlug(slug)
@@ -103,7 +119,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
 
   useEffect(() => {
     if (!gift && venue && !isPastEvent(venue)) trackViewContent(venue.slug);
-  }, [venue]);
+  }, [venue, gift]);
 
   useEffect(() => {
     if (!venue) return;
@@ -160,7 +176,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
   // it is reported on the first change of the counter or at checkout.
   useEffect(() => {
     if (!gift && venue && cartCount > 0 && !venue.generalAdmission) trackAddToCart(venue.slug);
-  }, [venue, cartCount]);
+  }, [venue, cartCount, gift]);
 
   const checkoutItems = useMemo(() => toCheckoutItems(cart), [cart]);
   const payable = gift ? 0 : quote?.total ?? cartTotal;
@@ -228,22 +244,23 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
 
   const [depositOpen, setDepositOpen] = useState(false);
   const toggleSeat = (zone: Zone, seat: Seat, table?: ZoneTable) => {
-    if (gift && !cart.some(l => l.seatId === seat.id) &&
-      cartCount + (table && zone.depositMode === 'WHOLE' ? table.chairCount : 1) > gift.quantity) {
+    const config = venue?.gridLayout?.furniture?.find(t => t.row === table?.row && t.col === table?.col);
+    const chairs = table ? chairGroup(table.seats ?? [], seat, config, zone.depositMode === 'WHOLE') : [seat];
+    if (gift && !cart.some(l => l.seatId === seat.id) && cartCount + chairs.length > gift.quantity) {
       setError('Превышено количество мест по сертификату');
       return;
     }
-    if (table && zone.depositMode === 'WHOLE') {
-      const chairs = table.seats ?? [];
-      if (chairs.length !== table.chairCount || chairs.some(s => s.occupied)) {
+    if (table && (config?.groups || zone.depositMode === 'WHOLE')) {
+      if (table.seats?.length !== table.chairCount || chairs.some(s => s.occupied)) {
         setError(t('errors.seatsAlreadyBooked'));
-        setQuantityModalTable(null);
         return;
       }
+      const ids = new Set(chairs.map(s => s.id));
+      const bundle = chairs[0].id;
       setCart(prev => {
-        const rest = prev.filter(line => line.tableId !== table.id);
-        return prev.some(line => line.seatId === seat.id) ? rest :
-          chairs.reduce((acc, chair) => toggleSeatInCart(acc, zone, chair, table), rest);
+        const rest = prev.filter(line => !line.seatId || !ids.has(line.seatId));
+        if (rest.length !== prev.length) return rest;
+        return [...rest, ...chairs.map(s => ({ ...toggleSeatInCart([],zone,s,table)[0], bundle }))];
       });
       return;
     }
@@ -270,6 +287,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
 
   const removeLine = (key: string) => setCart(prev => {
     const line = prev.find(l => l.key === key);
+    if (line?.bundle) return prev.filter(l => l.bundle !== line.bundle);
     if (line?.tableId && zoneById.get(line.zoneId)?.depositMode === 'WHOLE') return prev.filter(l => l.tableId !== line.tableId);
     return prev.filter(l => l.key !== key);
   });
@@ -300,9 +318,16 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
       .finally(() => setLegacySeatsLoading(false));
   };
 
+  const openQuantityZone = (zone: Zone) => {
+    if (!cartQuantityByZone[zone.id] && (zone.available ?? 1) > 0) {
+      setGeneralQuantity(zone, 1);
+    }
+    setQuantityModalZoneId(zone.id);
+  };
+
   const handleZoneClick = (zone: Zone) => {
     if (zone.type === 'SEATED') openSeatZone(zone);
-    else if (zone.type === 'GENERAL') setQuantityModalZoneId(zone.id);
+    else if (zone.type === 'GENERAL') openQuantityZone(zone);
   };
 
   const openGridMap = () => {
@@ -419,6 +444,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
   const hasPriceRange = minPrice != null && maxPrice != null && minPrice !== maxPrice;
   const place = [venue.venueName, venue.venueAddress, t('common.city')].filter(Boolean).join(', ');
 
+  const contact = venue.contacts;
   const poster = (
     <div className="mb-6 space-y-4">
       <EventPoster
@@ -434,10 +460,22 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
         hasPriceRange={hasPriceRange}
       />
       <FormattedDescription html={localizedVenueDescription(venue, i18n.language)} className="text-sm text-gray-600 text-left" />
+      {contact && <section className="rounded-2xl border p-4 text-left space-y-2 text-sm break-words">
+        <h3 className="font-bold text-lg">{contact.name}</h3>
+        {contact.address && <p>{contact.address}</p>}
+        <p className="whitespace-pre-line">{(i18n.language.startsWith('az') ? contact.az : i18n.language.startsWith('en') ? contact.en : contact.ru) || contact.ru}</p>
+        <div className="flex flex-wrap gap-x-4 gap-y-2 font-semibold underline">
+          {contact.phone && <a href={'tel:' + contact.phone.replace(/[^+0-9]/g,'')}>{contact.phone}</a>}
+          {contact.whatsapp && <a href={'https://wa.me/' + contact.whatsapp.replace(/[^0-9]/g,'')}>WhatsApp</a>}
+          {contact.instagram && <a href={contact.instagram}>Instagram</a>}
+          {contact.website && <a href={contact.website}>{t('gridMap.website')}</a>}
+          {contact.map && <a href={contact.map}>{t('gridMap.openMap')}</a>}
+        </div>
+      </section>}
     </div>
   );
 
-  // Sales stop at the start time (the backend rejects later registrations too).
+  // Sales close two hours after the start.
   // A listing-only event (salesDisabled) never sells here: the venue does, contacts are in
   // the description. A SOON event may already have a seat map, but it stays hidden until the
   // date is announced. All of them get the poster and description with a notice instead of the cart.
@@ -519,7 +557,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
                 cartSeatIds={cartSeatIds}
                 cartQuantityByZone={cartQuantityByZone}
                 cartQuantityByTable={cartQuantityByTable}
-                onZoneOpen={zone => setQuantityModalZoneId(zone.id)}
+                onZoneOpen={openQuantityZone}
                 onSeatToggle={(zone, seat, table) => toggleSeat(zone, seat, table)}
                 onClearZone={zone => setGeneralQuantity(zone, 0)}
                 onTableOpen={(zone, table) => setQuantityModalTable({ zone, table })}
@@ -629,7 +667,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
               <div data-testid="cart" className="bg-gray-50 rounded-xl p-3 space-y-2 border border-gray-200">
                 <div className="text-sm font-medium text-gray-700">{t('register.cart')}</div>
                 <div className="space-y-1.5">
-                  {cart.map(line => {
+                  {basketRows(cart).map(line => {
                     const max = line.tableId
                       ? (line.tableAvailable ?? Infinity)
                       : (zoneById.get(line.zoneId)?.available ?? Infinity);
@@ -641,6 +679,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
                             <span className="text-gray-400"> · {t('register.tableLine', { number: line.tableNumber })}</span>
                           )}
                           {line.rowNumber && <span> · {t('seatPicker.row', { row: line.rowNumber })}</span>}
+                          {line.bundle && line.quantity > 1 && <strong> × {line.quantity}</strong>}
                           {line.seatLabel && (
                             <span className="text-gray-400"> · {t('register.seatLine', { number: line.seatLabel })}</span>
                           )}
@@ -650,6 +689,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
                             <button
                               type="button"
                               data-testid="cart-remove"
+                              aria-label={t('gridMap.removeSeat', { label: line.seatLabel })}
                               onClick={() => removeLine(line.key)}
                               className="text-red-400 hover:text-red-600 text-xs px-1"
                             >
@@ -852,6 +892,7 @@ export function RegisterForm({ slug, gift, onBooked }: Props) {
         <TableSeatPicker
           config={venue.gridLayout?.furniture?.find(t =>
             t.row === quantityModalTable.table.row && t.col === quantityModalTable.table.col)}
+          whole={quantityModalTable.zone.depositMode === 'WHOLE'}
           zoneName={quantityModalTable.zone.name + depositDescription(quantityModalTable.zone)}
           table={quantityModalTable.table}
           seats={quantityModalTable.table.seats ?? []}

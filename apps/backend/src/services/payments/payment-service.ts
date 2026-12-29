@@ -1,3 +1,4 @@
+import { eventCutoff } from '../afisha';
 import {
   PaymentStatus,
   Prisma,
@@ -119,7 +120,10 @@ export class PaymentService {
   constructor(private readonly deps: PaymentServiceDeps) {}
 
   async createPaymentForTicket(ticketId: string): Promise<CreatePaymentOutcome> {
-    const ticket = await this.deps.prisma.ticket.findUnique({ where: { id: ticketId } });
+    const ticket = await this.deps.prisma.ticket.findUnique({ where: { id: ticketId }, include: { venue: { select: { cancelled: true, date: true } } } });
+    if (ticket?.venue && (ticket.venue.cancelled || (ticket.venue.date && ticket.venue.date <= eventCutoff()))) {
+      throw new PaymentError(409, 'Event is closed', ErrorCodes.EVENT_NOT_AVAILABLE);
+    }
     if (!ticket) {
       throw new PaymentError(404, 'Ticket not found', ErrorCodes.TICKET_NOT_FOUND);
     }

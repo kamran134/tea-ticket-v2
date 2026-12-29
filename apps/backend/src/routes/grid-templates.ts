@@ -101,7 +101,7 @@ gridTemplatesRouter.post('/', requireAuth, requirePermission('events.create'), a
 });
 
 // DELETE /api/grid-templates/:id
-gridTemplatesRouter.delete('/:id', requireAuth, requirePermission('events.delete'), async (req, res) => {
+gridTemplatesRouter.delete('/:id', requireAuth, requirePermission('events.deletetemplates'), async (req, res) => {
   try {
     await prisma.gridTemplate.delete({ where: { id: req.params.id } });
     return res.json({ success: true, data: { deleted: true } });

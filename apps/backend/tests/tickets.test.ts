@@ -140,7 +140,7 @@ describe('Ticket registration', () => {
     expect(members.every(m => m.id !== res.body.data.groupId)).toBe(true);
   });
 
-  it('keeps group QR working after deleting first, middle, and last tickets', async () => {
+  it('protects every group ticket from deletion', async () => {
     const { venueId, zoneId } = await seedVenueWithZone(prisma);
     const created = await request(app)
       .post('/api/tickets/register')
@@ -157,22 +157,116 @@ describe('Ticket registration', () => {
     const members = await prisma.ticket.findMany({ where: { groupId }, orderBy: { createdAt: 'asc' } });
     expect(members).toHaveLength(4);
 
-    await request(app).delete(`/api/tickets/${members[0].id}`).set('Authorization', `Bearer ${adminToken}`).expect(200);
-    await request(app).get(`/api/tickets/group/${groupId}`).expect(200);
+    for (const member of members) {
+      await request(app).delete(`/api/tickets/${member.id}`).set('Authorization', `Bearer ${adminToken}`).expect(404);
+    }
+    expect(await prisma.ticket.count({ where: { groupId } })).toBe(4);
     await request(app).get(`/api/tickets/${groupId}`).expect(200);
+  });
 
-    const remaining = await prisma.ticket.findMany({ where: { groupId }, orderBy: { createdAt: 'asc' } });
-    await request(app).delete(`/api/tickets/${remaining[1].id}`).set('Authorization', `Bearer ${adminToken}`).expect(200);
-    await request(app).get(`/api/tickets/${groupId}`).expect(200);
+  it('sells a five-seat table only as 2 + 3 and generates revocable guest reports', async () => {
+    const { venueId, zoneId, seats, table } = await seedTableZone(5);
+    const auth = { Authorization: 'Bearer ' + adminToken };
+    const layout = { rows: 4, cols: 4, cells: Array.from({ length: 4 }, () => Array(4).fill(zoneId)),
+      furniture: [{ row:0, col:0, rows:4, cols:4, slots:[0,2,4,7,9], shape:'ROUND', turn:0, groups:[1,1,2,2,2] }] };
+    await request(app).put('/api/venues/' + venueId + '/grid-layout').set(auth).send(layout).expect(200);
+    const buy = (indexes: number[]) => request(app).post('/api/tickets/register').send({
+      name:'Buyer', phone:'+994501234567', email:'buyer@example.com', venueId,
+      items:[indexes.length ? {zoneId, seatIds:indexes.map(i => seats[i].id)} : {zoneId, tableId:table.id, quantity:1}],
+    });
+    await buy([0]).expect(409);
+    await buy([0,2]).expect(409);
+    await buy([]).expect(409);
+    await buy([0,1]).expect(201);
+    layout.furniture[0].groups = [1,2,2,2,2];
+    await request(app).put('/api/venues/' + venueId + '/grid-layout').set(auth).send(layout).expect(409);
+    const path = '/api/guests/' + venueId;
+    const issued = await request(app).post(path).set(auth).send({format:'xlsx', bookings:true, label:'Зал / VIP'}).expect(200);
+    const { link, secret } = issued.body.data;
+    const download = () => request(app).post('/api/guests/download').send({token:secret});
+    const report = async () => {
+      const file = await download().buffer(true).parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      }).expect(200);
+      const book = new (await import('exceljs')).Workbook();
+      const name = decodeURIComponent(file.headers['content-disposition'].split("filename*=UTF-8''")[1]);
+      expect(name).toMatch(/^Зал VIP_\d{2}\.\d{2}\.\d{4}_\d{2}-\d{2}-\d{2}\.xlsx$/);
+      await book.xlsx.load(file.body);
+      return book.worksheets[0];
+    };
+    const first = await report();
+    expect(first.getCell('A3').value).toBe('Buyer');
+    expect(first.getCell('B3').value).toBe('+994501234567');
+    expect(first.getCell('F3').value).toBe(2);
+    await buy([2,3,4]).expect(201);
+    const combined = await report();
+    expect(combined.getCell('F3').value).toBe(5);
+    expect(combined.getCell('E3').value).toBe('1, 2, 3, 4, 5');
+    expect(combined.getCell('A4').value).toBe('Всего мест — 5 · Столов — 1');
+    await request(app).post(path + '/file').set(auth).send({format:'pdf',bookings:true}).expect(200).expect('Content-Type',/pdf/);
+    await request(app).delete(path + '/' + link.id).set(auth).expect(200);
+    await download().expect(400);
+    await request(app).post('/api/venues/' + venueId + '/cancel').set(auth).expect(200);
+    const copy = await request(app).post('/api/venues/' + venueId + '/duplicate').set(auth).expect(201);
+    expect(copy.body.data.active).toBe(false);
+    expect(copy.body.data.date).toBeNull();
+    expect(copy.body.data.gridLayout.furniture[0].groups).toEqual([1,1,2,2,2]);
+    const newZoneId = copy.body.data.gridLayout.cells[0][0];
+    expect(newZoneId).not.toBe(zoneId);
+    expect(await prisma.seat.count({where:{zoneId:newZoneId}})).toBe(5);
+    expect(await prisma.ticket.count({where:{venueId:copy.body.data.id}})).toBe(0);
+  });
 
-    const lastTwo = await prisma.ticket.findMany({ where: { groupId }, orderBy: { createdAt: 'asc' } });
-    await request(app).delete(`/api/tickets/${lastTwo[lastTwo.length - 1].id}`).set('Authorization', `Bearer ${adminToken}`).expect(200);
+  it('lists the main buyer once across tables and keeps different buyers separate', async () => {
+    const { venueId, zoneId, table, seats } = await seedTableZone(4);
+    const other = await prisma.zoneTable.create({
+      data: { zoneId, number: 2, shape: 'ROUND', chairCount: 4 },
+    });
+    await syncTableSeats(prisma, other);
+    const chair = await prisma.seat.findFirstOrThrow({where:{tableId:other.id,posInSection:0}});
+    const base = {venueId, zoneId, zoneName:'VIP', phone:'+994501234567', price:25, status:'CONFIRMED' as const};
+    await prisma.ticket.createMany({data:[
+      {...base, groupId:'a', name:'Guest One', buyerName:'Buyer', tableId:other.id, seatId:chair.id},
+      {...base, groupId:'a', name:'Buyer', buyerName:'Buyer', tableId:table.id, seatId:seats[1].id},
+      {...base, groupId:'a', name:'Guest Two', buyerName:'Buyer', tableId:table.id, seatId:seats[0].id},
+      {...base, name:'Buyer', phone:'+994501234568', tableId:table.id, seatId:seats[2].id},
+      {...base, name:'Other', tableId:table.id, seatId:seats[3].id},
+    ]});
+    const { guestReport } = await import('../src/services/guest-report');
+    const venue = await prisma.venue.findUniqueOrThrow({where:{id:venueId}});
+    const book = new (await import('exceljs')).Workbook();
+    await book.xlsx.load(await guestReport(venue,false,'xlsx'));
+    const sheet = book.worksheets[0];
+    expect(sheet.rowCount).toBe(7);
+    const row = sheet.getRows(3,4)!.find(r => r.getCell(6).value === 2)!;
+    expect([1,2,3,4,5,6,7].map(i => row.getCell(i).value)).toEqual(['Buyer', base.phone, 'VIP', 1, '1, 2', 2, 'Подтверждён']);
+    expect([1,2,3,4,5,6,7].map(i => sheet.getRow(row.number + 1).getCell(i).value)).toEqual(['', '', 'VIP', 2, '1', 1, 'Подтверждён']);
+    expect(sheet.getCell('A7').value).toBe('Всего мест — 5 · Столов — 2');
+  });
 
-    const leftover = await prisma.ticket.findMany({ where: { groupId } });
-    expect(leftover).toHaveLength(1);
-    expect(leftover[0].groupId).toBe(groupId);
-    const open = await request(app).get(`/api/tickets/${groupId}`).expect(200);
-    expect(open.body.data.ticket.id).toBe(leftover[0].id);
+  it('copies contacts and closes links and sales two hours after start', async () => {
+    const auth = { Authorization: 'Bearer ' + adminToken };
+    const content = { name:'Club', address:'Baku', phone:'123', whatsapp:'', instagram:'', website:'https://example.com', map:'', ru:'Зал', az:'', en:'' };
+    const saved = await request(app).post('/api/contact-templates').set(auth).send({name:'Club',content}).expect(200);
+    const {venueId,zoneId} = await seedVenueWithZone(prisma);
+    const url = '/api/venues/' + venueId;
+    const date = new Date(Date.now() - 3600000);
+    await request(app).patch(url).set(auth).send({contacts:saved.body.data.content,date:date.toISOString()}).expect(200);
+    await request(app).delete('/api/contact-templates/' + saved.body.data.id).set(auth).expect(200);
+    expect((await prisma.venue.findUniqueOrThrow({where:{id:venueId}})).contacts).toEqual(content);
+    const pass = await request(app).post(url + '/checkin-passes').set(auth).send({}).expect(201);
+    const issued = await request(app).post('/api/guests/' + venueId).set(auth).send({format:'pdf', bookings:false, label:'Staff'}).expect(200);
+    expect(issued.body.data.link.expiresAt).toBe(new Date(+date + 7200000).toISOString());
+    expect(pass.body.data.pass.expiresAt).toBe(issued.body.data.link.expiresAt);
+    const { findValidPass } = await import('../src/services/checkin-pass');
+    expect(await findValidPass(pass.body.data.secret)).toBeTruthy();
+    await prisma.venue.update({where:{id:venueId},data:{date:new Date(Date.now()-7200000)}});
+    expect(await findValidPass(pass.body.data.secret)).toBeNull();
+    await request(app).post('/api/guests/download').send({token:issued.body.data.secret}).expect(400);
+    await request(app).post('/api/tickets/register').send({name:'Buyer',phone:'+994501234567',email:'buyer@example.com',venueId,items:[{zoneId,quantity:1}]}).expect(409);
+    await request(app).patch(url).set(auth).send({active:true}).expect(409);
   });
 
   it('rejects quantity 100000000 with 4xx before allocating a huge array', async () => {

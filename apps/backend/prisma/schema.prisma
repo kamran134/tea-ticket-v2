@@ -120,7 +120,32 @@ model AdminAuditLog {
   @@index([action])
 }
 
+model ContactTemplate {
+  id String @id @default(cuid())
+  ownerId String
+  name String
+  content Json
+  @@index([ownerId])
+}
+
+model GuestLink {
+  id String @id @default(cuid())
+  venueId String
+  venue Venue @relation(fields: [venueId], references: [id])
+  tokenHash String @unique
+  label String
+  format String
+  bookings Boolean
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([venueId])
+}
+
 model Venue {
+  cancelled Boolean @default(false)
+  contacts Json?
+  guestLinks GuestLink[]
   id               String        @id @default(cuid())
   name             String
   slug             String        @unique
@@ -161,7 +186,7 @@ model Venue {
 }
 
 // A door-staff link for one event: whoever opens /admin?pass=<secret> may check guests
-// in to that event until expiresAt (midnight after the event day, Asia/Baku) or until
+// in to that event until expiresAt (two hours after the start) or until
 // it is revoked. Only the sha256 of the secret is stored.
 model CheckinPass {
   id          String     @id @default(cuid())
@@ -249,6 +274,7 @@ model ZoneTable {
 }
 
 model Ticket {
+  buyerName String?
   depositInfo String?
   depositAcceptedAt DateTime?
   id                 String              @id @default(cuid())

@@ -101,6 +101,8 @@ export function providerState(overrides: Partial<ProviderPaymentState> & { amoun
 }
 
 export async function resetDatabase(prisma: PrismaClient): Promise<void> {
+  await prisma.guestLink.deleteMany();
+  await prisma.contactTemplate.deleteMany();
   await prisma.adminAuditLog.deleteMany();
   await prisma.adminUser.deleteMany();
   await prisma.adminRole.deleteMany();

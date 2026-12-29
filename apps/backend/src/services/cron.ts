@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { deactivatePastVenues } from './afisha';
 import { PrismaClient } from '@prisma/client';
 import { createPaymentProvider, loadPaymentProviderConfig } from './payments/factory';
 import { getBookingHoldMs, PaymentService } from './payments/payment-service';
@@ -50,6 +51,12 @@ export function startCronJobs(options?: {
     options?.emailJobProcessor ?? createEmailRuntime(prisma).processor;
   const metaConversions =
     options?.metaConversions ?? createMetaConversions(prisma, loadMetaConversionsConfig());
+
+  const hidePastEvents = () => {
+    void deactivatePastVenues(prisma).catch(error => console.error('[cron] venue expiry failed', error));
+  };
+  hidePastEvents();
+  cron.schedule('* * * * *', hidePastEvents);
 
   // Expiry polls the bank once more for sessions that are about to expire, so a
   // payment made in the last seconds of the hold confirms instead of losing the race.

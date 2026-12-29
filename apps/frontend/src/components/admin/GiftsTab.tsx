@@ -1,3 +1,4 @@
+import { eventTiming } from '../../lib/eventTiming';
 import { useEffect, useState, useRef } from 'react';
 import { RegisterForm } from '../RegisterForm';
 import type { Venue } from '../../types';
@@ -124,7 +125,7 @@ function GiftBooking({ order, done }: { order: Order; done: (id: string) => void
   const [failed, fail] = useState(false);
   useEffect(() => {
     api.getVenues({ upcoming: true }).then(list => setVenues(list.filter(v =>
-      v.active && !v.soon && !v.salesDisabled && v.date && Date.parse(v.date) > Date.now()
+      v.active && !v.soon && !v.salesDisabled && v.date && eventTiming(v) === 'active'
     ))).catch(() => fail(true));
   }, []);
   return <>

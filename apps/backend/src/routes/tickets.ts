@@ -1,3 +1,7 @@
+import { eventCutoff } from '../services/afisha';
+import { salesDashboard } from '../services/sales-dashboard';
+import { dashboardRevision, waitForDashboard } from '../services/dashboard-updates';
+import type { Furniture } from '../services/furniture';
 import { buyerFields } from '../services/buyerFields';
 import { Router, type RequestHandler } from 'express';
 import {
@@ -118,17 +122,34 @@ function toEmailDeliveryDto(job: {
 // Public ticket URLs are capability-links, but they still must not leak
 // phone/email (AUDIT S5). Name/status/zone stay; contacts stay on requireAuth
 // list endpoints only. TicketView already hides missing phone/email.
-function withoutContactInfo<T extends { phone: string; email: string | null }>(
+function withoutContactInfo<T extends { phone: string; email: string | null; buyerName?: string | null }>(
   ticket: T,
-): Omit<T, 'phone' | 'email'> {
+): Omit<T, 'phone' | 'email' | 'buyerName'> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- destructured only to omit them
-  const { phone, email, ...rest } = ticket;
+  const { phone, email, buyerName, ...rest } = ticket;
   return rest;
 }
 
 async function assertTicketVenueAccess(ticket: { venueId: string }, actor: Actor): Promise<void> {
   await loadOwnedVenue(ticket.venueId, actor);
 }
+
+ticketsRouter.get('/stats/changes', requireAuth, requirePermission('stats.view'), async (req, res) => {
+  const controller = new AbortController();
+  res.once('close', () => controller.abort());
+  await waitForDashboard(String(req.query.revision), controller.signal);
+  if (!res.destroyed) res.set('Cache-Control', 'no-store').json({ success: true, data: true });
+});
+
+ticketsRouter.get('/stats/dashboard', requireAuth, requirePermission('stats.view'), async (req, res, next) => {
+  try {
+    const revision = dashboardRevision();
+    const data = await salesDashboard(venueReadWhere(actorOf(req)));
+    res.set('Cache-Control', 'no-store').json({ success: true, data: { ...data, revision } });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // GET /api/tickets?status=PENDING&venueId=xxx  (admin only)
 ticketsRouter.get('/', requireAuth, requirePermission('tickets.view'), async (req, res) => {
@@ -351,13 +372,15 @@ const registerTickets: RequestHandler = async (req, res) => {
       // venueId is visible to anyone who viewed the event page before it was
       // hidden or the date passed, so this must be re-checked here too, not
       // just when the page first loads.
+      // Grid saves take the exclusive lock before inspecting active tickets.
+      await tx.$queryRaw`SELECT id FROM "Venue" WHERE id = ${venueId} FOR SHARE`;
       const venue = await tx.venue.findUnique({ where: { id: venueId } });
       if (!venue) {
         throw new AppError(ErrorCodes.EVENT_NOT_FOUND, 'Event not found', 404);
       }
       // salesDisabled: a listing-only event, the venue sells tickets itself.
       // soon: announced without a date, its seat map is not public yet.
-      if (!venue.active || venue.salesDisabled || venue.soon || (venue.date !== null && venue.date < now)) {
+      if (!venue.active || venue.salesDisabled || venue.soon || (venue.date !== null && venue.date <= eventCutoff())) {
         throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Event is not available for purchase', 409);
       }
 
@@ -400,6 +423,7 @@ const registerTickets: RequestHandler = async (req, res) => {
         throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Duplicate seats selected', 400);
       }
 
+      const chairPositions = new Map<string, number>();
       if (explicitSeatIds.length > 0) {
         const seats = await tx.seat.findMany({ where: { id: { in: explicitSeatIds } } });
         if (seats.length !== explicitSeatIds.length) {
@@ -417,6 +441,7 @@ const registerTickets: RequestHandler = async (req, res) => {
             if (!seat.tableId) {
               throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Seat is not a table chair', 400);
             }
+            chairPositions.set(seat.id, seat.posInSection);
             slot.tableId = seat.tableId;
           } else if (seat.tableId) {
             throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Table chairs cannot be booked in a seated zone', 400);
@@ -434,6 +459,17 @@ const registerTickets: RequestHandler = async (req, res) => {
         }
         for (const table of tables) {
           const selected = slots.filter(s => s.tableId === table.id);
+          const config = (venue.gridLayout as { furniture?: Furniture[] } | null)?.furniture
+            ?.find(t => t.row === table.row && t.col === table.col);
+          if (config?.groups) {
+            const groups = config.groups;
+            const positions = new Set(selected.map(s => s.seatId ? chairPositions.get(s.seatId) : undefined));
+            const chosen = new Set([...positions].map(i => i == null ? undefined : groups[i]));
+            if (chosen.has(undefined) || groups.length !== table.chairCount ||
+                groups.some((g, i) => chosen.has(g) && !positions.has(i))) {
+              throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Выберите все места группы на схеме', 409);
+            }
+          }
           if (selected.some(s => s.zoneId !== table.zoneId) ||
               (selected[0].zone.depositMode === 'WHOLE' && selected.length !== table.chairCount)) {
             throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Выберите все места за столом в одной зоне', 409);
@@ -508,6 +544,7 @@ const registerTickets: RequestHandler = async (req, res) => {
           discountAmount: 0,
         };
         return {
+          buyerName: name,
           name: names[i],
           phone,
           email,
@@ -531,9 +568,7 @@ const registerTickets: RequestHandler = async (req, res) => {
         };
       });
 
-      // groupId is a standalone identifier, not any member's own ticket id —
-      // deleting one ticket (e.g. the buyer's) must never orphan the rest of
-      // the group's shared QR code.
+      // The shared QR code has its own identifier.
       const groupId = ticketRows.length > 1 ? randomUUID() : null;
       const mainTicket = await tx.ticket.create({ data: { ...ticketRows[0], groupId } });
       if (groupId) {
@@ -823,45 +858,6 @@ async function checkoutsHoldingCardMoney(
       .map(p => p.checkoutId),
   );
 }
-
-// DELETE /api/tickets/:id  (admin: delete a single ticket, even inside a group)
-ticketsRouter.delete('/:id', requireAuth, requirePermission('tickets.delete'), async (req, res) => {
-  try {
-    const ticket = await prisma.ticket.findUnique({ where: { id: req.params.id } });
-    if (!ticket) {
-      return res.status(404).json({ success: false, error: 'Ticket not found' });
-    }
-    await assertTicketVenueAccess(ticket, actorOf(req));
-    await prisma.$transaction(async tx => {
-      // Lock the checkout's payments so a refund or late confirmation can't slip
-      // in between the money check and the delete.
-      const checkoutId = ticket.groupId ?? ticket.id;
-      await tx.$queryRaw`SELECT id FROM "Payment" WHERE "checkoutId" = ${checkoutId} FOR UPDATE`;
-      const fresh = await tx.ticket.findUnique({ where: { id: ticket.id } });
-      if (!fresh) throw new AppError(ErrorCodes.TICKET_NOT_FOUND, 'Билет не найден', 404);
-      if (fresh.status !== 'REFUNDED' && (await checkoutsHoldingCardMoney(tx, [checkoutId])).has(checkoutId)) {
-        throw new AppError(
-          ErrorCodes.TICKET_PAID,
-          'Билет оплачен картой — сначала верните деньги («Вернуть деньги»), потом удаляйте',
-          409,
-        );
-      }
-      await tx.ticket.delete({ where: { id: ticket.id } });
-    });
-    await recordAudit({
-      action: AuditActions.TICKET_DELETE,
-      actor: actorOf(req),
-      req,
-      resource: 'ticket',
-      resourceId: ticket.id,
-      metadata: { name: ticket.name, venueId: ticket.venueId, groupId: ticket.groupId },
-    });
-    return res.json({ success: true, data: { deleted: true } });
-  } catch (err) {
-    if (err instanceof AppError) return failApp(res, err);
-    return res.status(500).json({ success: false, error: 'Failed to delete ticket' });
-  }
-});
 
 // POST /api/tickets/:id/refund
 // :id is any ticket of the checkout. ticketIds lists who to refund — one person
