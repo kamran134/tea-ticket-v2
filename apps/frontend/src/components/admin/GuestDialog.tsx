@@ -48,7 +48,7 @@ export function GuestDialog({venue,close}: {venue: Venue; close: () => void}) {
       <select className={field} value={format} aria-label="Формат" onChange={e => setFormat(e.target.value)}>
         <option value="xlsx">Excel</option><option value="pdf">PDF</option>
       </select>
-      <button disabled={busy} className="border rounded-lg px-4" onClick={() => run(() => downloadGuests(venue.id + '/file',{format,bookings},true))}>Скачать</button>
+      <button disabled={busy} className="border rounded-lg px-4" onClick={() => run(() => downloadGuests(venue.id + '/file',{format,bookings,label},true))}>Скачать</button>
     </div>
     <label className="flex gap-2"><input type="checkbox" checked={bookings} onChange={e => setBookings(e.target.checked)}/>Включить активные брони помимо подтверждённых билетов</label>
     {canIssue && <>

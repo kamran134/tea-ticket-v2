@@ -181,7 +181,7 @@ describe('Ticket registration', () => {
     layout.furniture[0].groups = [1,2,2,2,2];
     await request(app).put('/api/venues/' + venueId + '/grid-layout').set(auth).send(layout).expect(409);
     const path = '/api/guests/' + venueId;
-    const issued = await request(app).post(path).set(auth).send({format:'xlsx', bookings:true, label:'Hall'}).expect(200);
+    const issued = await request(app).post(path).set(auth).send({format:'xlsx', bookings:true, label:'Зал / VIP'}).expect(200);
     const { link, secret } = issued.body.data;
     const download = () => request(app).post('/api/guests/download').send({token:secret});
     const report = async () => {
@@ -191,6 +191,8 @@ describe('Ticket registration', () => {
         res.on('end', () => done(null, Buffer.concat(chunks)));
       }).expect(200);
       const book = new (await import('exceljs')).Workbook();
+      const name = decodeURIComponent(file.headers['content-disposition'].split("filename*=UTF-8''")[1]);
+      expect(name).toMatch(/^Зал VIP_\d{2}\.\d{2}\.\d{4}_\d{2}-\d{2}-\d{2}\.xlsx$/);
       await book.xlsx.load(file.body);
       return book.worksheets[0];
     };
@@ -237,13 +239,11 @@ describe('Ticket registration', () => {
     const book = new (await import('exceljs')).Workbook();
     await book.xlsx.load(await guestReport(venue,false,'xlsx'));
     const sheet = book.worksheets[0];
-    expect(sheet.rowCount).toBe(6);
-    const row = sheet.getRows(3,3)!.find(r => r.getCell(6).value === 3)!;
-    expect(row.getCell(1).value).toBe('Buyer');
-    expect(row.getCell(4).value).toBe('1, 2');
-    expect(row.getCell(5).value).toBe('Стол №1 · 1, 2\nСтол №2 · 1');
-    expect(row.getCell(5).alignment.wrapText).toBe(true);
-    expect(sheet.getCell('A6').value).toBe('Всего мест — 5 · Столов — 2');
+    expect(sheet.rowCount).toBe(7);
+    const row = sheet.getRows(3,4)!.find(r => r.getCell(6).value === 2)!;
+    expect([1,2,3,4,5,6,7].map(i => row.getCell(i).value)).toEqual(['Buyer', base.phone, 'VIP', 1, '1, 2', 2, 'Подтверждён']);
+    expect([1,2,3,4,5,6,7].map(i => sheet.getRow(row.number + 1).getCell(i).value)).toEqual(['', '', 'VIP', 2, '1', 1, 'Подтверждён']);
+    expect(sheet.getCell('A7').value).toBe('Всего мест — 5 · Столов — 2');
   });
 
   it('copies contacts and closes links and sales two hours after start', async () => {

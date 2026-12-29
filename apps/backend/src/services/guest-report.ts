@@ -22,7 +22,7 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
   }
 
   type Allocation = { zone: string; table?: number; seats: string[]; count: number; status: string };
-  type Buyer = { name: string; phone: string; allocations: Map<string, Allocation>; count: number };
+  type Buyer = { name: string; phone: string; allocations: Map<string, Allocation> };
   const rows = new Map<string, Buyer>();
   const tables = new Set<string>();
   let total = 0;
@@ -35,7 +35,7 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
     const phone = buyer.phone.replace(/\D/g, '');
     const name = buyer.name.trim().replace(/\s+/g, ' ').toLowerCase();
     const key = phone && name ? JSON.stringify([name, phone]) : order;
-    const row = rows.get(key) ?? { ...buyer, allocations: new Map<string, Allocation>(), count: 0 };
+    const row = rows.get(key) ?? { ...buyer, allocations: new Map<string, Allocation>() };
     const location = JSON.stringify([t.zoneId, t.tableId, t.status]);
     const part: Allocation = row.allocations.get(location) ?? {
       zone: t.zoneName, table: t.table?.number, seats: [], count: 0,
@@ -46,7 +46,6 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
       t.seat.rowNumber != null ? t.seat.rowNumber + '/' + (t.seat.numberInRow ?? t.seat.number) : String(t.seat.number));
     part.count++;
     row.allocations.set(location, part);
-    row.count++;
     total++;
     rows.set(key, row);
   }
@@ -56,22 +55,15 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
   const data = [...rows.values()]
     .map(row => ({ ...row, parts: [...row.allocations.values()].sort(compare) }))
     .sort((a,b) => compare(a.parts[0], b.parts[0]) || a.name.localeCompare(b.name))
-    .map(({ name, phone, parts, count }) => {
-      const zones = [...new Set(parts.map(p => p.zone))];
-      const statuses = [...new Set(parts.map(p => p.status))];
-      const numbers = [...new Set(parts.map(p => p.table ?? '—'))];
-      const seats = parts.map(part => {
-        const places = part.seats.sort((a,b) => a.localeCompare(b, 'ru', { numeric: true })).join(', ');
-        return [
-          zones.length > 1 && part.zone,
-          numbers.length > 1 && part.table != null && 'Стол №' + part.table,
-          places || 'Без номера × ' + part.count,
-          statuses.length > 1 && part.status,
-        ].filter(Boolean).join(' · ');
-      });
-      return [name, phone, zones.join('\n'), numbers.length === 1 ? numbers[0] : numbers.join(', '),
-        seats.join('\n'), count, statuses.join('\n')];
-    });
+    .map(({ name, phone, parts }) => parts.map((part, index) => [
+      index === 0 ? name : '',
+      index === 0 ? phone : '',
+      part.zone,
+      part.table ?? '—',
+      part.seats.sort((a,b) => a.localeCompare(b, 'ru', { numeric: true })).join(', ') || 'Без номера',
+      part.count,
+      part.status,
+    ]));
   const summary = 'Всего мест — ' + total + ' · Столов — ' + tables.size;
   if (format === 'xlsx') {
     const book = new ExcelJS.Workbook();
@@ -81,7 +73,7 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
     sheet.mergeCells('A1:G1');
     sheet.getRow(1).font = { bold: true, size: 14 };
     sheet.addRow(heading).font = { bold: true, color: { argb: 'FF126451' } };
-    for (const values of data) {
+    for (const values of data.flat()) {
       const row = sheet.addRow(values);
       row.alignment = { vertical: 'top', wrapText: true };
     }
@@ -100,8 +92,11 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
   doc.font(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'));
   const widths = [165, 128, 120, 45, 160, 52, 108];
   let y = 30;
+  function lineHeight(values: (string | number)[]) {
+    return Math.max(...values.map((value,i) => doc.heightOfString(String(value), { width: widths[i]-8 }))) + 12;
+  }
   function line(values: (string | number)[], header = false) {
-    const height = Math.max(...values.map((value,i) => doc.heightOfString(String(value), { width: widths[i]-8 }))) + 12;
+    const height = lineHeight(values);
     if (y + height > 558 && !header) { doc.addPage(); start(); }
     let x = 30;
     if (header) doc.rect(x,y,778,height).fill('#def1ea');
@@ -119,7 +114,16 @@ export async function guestReport(venue: {id: string; name: string; date: Date |
     line(heading,true);
   }
   start();
-  data.forEach(row => line(row));
+  const pageStart = y;
+  for (const group of data) {
+    // Keep the buyer and their continuation rows on one page whenever possible.
+    const height = group.reduce((sum, row) => sum + lineHeight(row), 0);
+    if (y + height > 558 && pageStart + height <= 558) {
+      doc.addPage();
+      start();
+    }
+    group.forEach(row => line(row));
+  }
   doc.end();
   return done;
 }

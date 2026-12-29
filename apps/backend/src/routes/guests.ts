@@ -9,18 +9,27 @@ import { guestReport } from '../services/guest-report';
 import { recordAudit, AuditActions } from '../services/audit';
 
 export const guestRouter = Router();
-const options = z.object({ format: z.enum(['xlsx','pdf']), bookings: z.boolean() });
+const options = z.object({ format: z.enum(['xlsx','pdf']), bookings: z.boolean(), label: z.string().trim().max(80).optional() });
 const issue = options.extend({ label: z.string().trim().max(80), expiresAt: z.string().datetime().optional() });
 const select = { id: true, label: true, expiresAt: true, revokedAt: true, format: true, bookings: true };
 function error(res: Response, message = 'Ссылка недействительна или истекла') {
   return res.status(400).json({ success: false, error: message });
 }
 async function download(req: Request, res: Response, venue: {id: string; name: string; date: Date | null},
-  config: {format: string; bookings: boolean}, linkId?: string) {
+  config: {format: string; bookings: boolean; label?: string}, linkId?: string) {
   const file = await guestReport(venue, config.bookings, config.format);
   await recordAudit({ actor: linkId ? { email: 'guest-link' } : actorOf(req), action: AuditActions.EXPORT,
     req, resource: 'venue', resourceId: venue.id, metadata: { linkId: linkId ?? null, format: config.format } });
-  res.set('Cache-Control','private, no-store').attachment('guests-' + venue.id + '.' + config.format).send(file);
+  const recipient = config.label?.replace(/[^\p{L}\p{M}\p{N} ._()-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^[. ]+|[. ]+$/g, '');
+  const stamp = new Date().toLocaleString('ru-RU', {
+    timeZone: 'Asia/Baku', dateStyle: 'short', timeStyle: 'medium',
+  }).replace(', ', '_').replace(/:/g, '-');
+  const filename = (recipient || 'Список гостей') + '_' + stamp + '.' + config.format;
+  res.set('Cache-Control', 'private, no-store')
+    .set('Access-Control-Expose-Headers', 'Content-Disposition')
+    .attachment('guests.' + config.format)
+    .set('Content-Disposition', "attachment; filename=\"guests." + config.format + "\"; filename*=UTF-8''" + encodeURIComponent(filename))
+    .send(file);
 }
 guestRouter.post('/download', async (req,res,next) => {
   try {

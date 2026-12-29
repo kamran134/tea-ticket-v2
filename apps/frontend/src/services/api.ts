@@ -125,7 +125,8 @@ export async function downloadGuests(path: string, body: unknown, admin = false)
   const blob = await response.blob();
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = 'guests.' + (blob.type.includes('pdf') ? 'pdf' : 'xlsx');
+  const encoded = response.headers.get('Content-Disposition')?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  link.download = encoded ? decodeURIComponent(encoded) : 'guests.' + (blob.type.includes('pdf') ? 'pdf' : 'xlsx');
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
