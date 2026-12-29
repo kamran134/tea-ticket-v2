@@ -1,11 +1,13 @@
+import { chairGroup } from '../lib/seatGroups';
 import { TableIcon } from './TableIcon';
 import { furnitureMarkers } from './tableChairLayout';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Furniture, Seat, ZoneTable } from '../types';
 import { formatPrice } from '../types';
 
 interface Props {
+  whole?: boolean;
   config?: Furniture;
   zoneName: string;
   table: ZoneTable;
@@ -18,7 +20,7 @@ interface Props {
 }
 
 export function TableSeatPicker({
-  config, zoneName, table, seats, selectedSeatIds, price, currency, onToggle, onClose,
+  whole, config, zoneName, table, seats, selectedSeatIds, price, currency, onToggle, onClose,
 }: Props) {
   const { t } = useTranslation();
 
@@ -30,6 +32,7 @@ export function TableSeatPicker({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const [hover, setHover] = useState<string[]>([]);
   const ordered = [...seats].sort((a, b) => a.number - b.number || a.posInSection - b.posInSection);
   const size = { rows: table.rows ?? 1, cols: table.cols ?? 1 };
   const markers = config && config.slots.length === ordered.length ? furnitureMarkers(config, size) : null;
@@ -62,6 +65,12 @@ export function TableSeatPicker({
             className="shrink-0 w-10 h-10 rounded-lg border border-gray-300 font-semibold">✕</button>
         </div>
 
+        {ordered.map(s => {
+          const group = chairGroup(ordered,s,config,whole);
+          return group.length > 1 && group[0] === s && <p key={s.id} className="text-sm font-semibold">
+            {t('gridMap.groupHint',{ seats: group.map(item => item.number).join(', '), price: formatPrice(price * group.length,currency) })}
+          </p>;
+        })}
         {ordered.length === 0 ? (
           <p className="text-sm text-gray-400 text-center py-4">{t('seatPicker.notConfigured')}</p>
         ) : (
@@ -71,11 +80,14 @@ export function TableSeatPicker({
             {ordered.map((seat, index) => {
               const marker = markers?.[index];
               const isSelected = selectedSeatIds.includes(seat.id);
-              const isOccupied = seat.occupied;
+              const group = chairGroup(ordered,seat,config,whole);
+              const isOccupied = group.some(s => s.occupied);
               return (
                 <button
                   key={seat.id}
                   type="button"
+                  onMouseEnter={() => setHover(group.map(s => s.id))}
+                  onMouseLeave={() => setHover([])}
                   disabled={isOccupied}
                   onClick={() => onToggle(seat)}
                   data-testid={`seat-${seat.id}`}
@@ -91,6 +103,7 @@ export function TableSeatPicker({
                   style={marker ? { left: marker.x / size.cols * 100 + '%', top: marker.y / size.rows * 100 + '%' } : undefined}
                   className={[
                     marker ? 'absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full' : 'min-h-[44px] rounded-xl',
+                    hover.includes(seat.id) ? 'ring-2 ring-amber-400' : '',
                     'text-sm font-bold border-2 transition-colors',
                     isSelected
                       ? 'bg-brand border-brand text-neutral-950'

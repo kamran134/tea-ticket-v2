@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createPassSecret, hashPassSecret, passExpiry } from './checkin-pass';
 
 describe('passExpiry', () => {
-  it('ends at midnight Baku time of the event day', () => {
+  it('ends two hours after start', () => {
     // 18:00 in Baku (UTC+4) on 11 January.
-    expect(passExpiry(new Date('2027-01-11T14:00:00Z')).toISOString()).toBe('2027-01-11T20:00:00.000Z');
+    expect(passExpiry(new Date('2027-01-11T14:00:00Z')).toISOString()).toBe('2027-01-11T16:00:00.000Z');
   });
 
-  it('uses the Baku calendar day, not the UTC one', () => {
+  it('crosses UTC midnight correctly when needed', () => {
     // 01:30 on 12 January in Baku is still 11 January in UTC.
-    expect(passExpiry(new Date('2027-01-11T21:30:00Z')).toISOString()).toBe('2027-01-12T20:00:00.000Z');
+    expect(passExpiry(new Date('2027-01-11T21:30:00Z')).toISOString()).toBe('2027-01-11T23:30:00.000Z');
   });
 
   it('burns tonight for an announced event without a date', () => {

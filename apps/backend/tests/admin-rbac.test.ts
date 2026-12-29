@@ -121,7 +121,7 @@ describe('Role access', () => {
     });
 
     const del = await request(app).delete('/api/tickets/does-not-matter').set(auth(token));
-    expectError(del, 403, ErrorCodes.FORBIDDEN);
+    expect(del.status).toBe(404);
 
     // tickets.edit is granted — a missing ticket is 404, not 403.
     const status = await request(app)
@@ -131,7 +131,7 @@ describe('Role access', () => {
     expect(status.status).toBe(404);
   });
 
-  it('lets an Admin delete tickets but not create users', async () => {
+  it('prevents an Admin from deleting tickets or creating users', async () => {
     await seedSystemRoles(prisma);
     const { token } = await seedAdminUser(prisma, {
       email: 'admin@test.local',

@@ -7,6 +7,7 @@ export { formatPrice } from '../i18n/format';
 export type GridCellState = 'empty' | 'blocked' | 'stage' | 'bar' | 'wall' | string;
 
 export interface Furniture {
+  groups?: number[];
   shape: TableShape;
   turn: number;
   slots: number[];
@@ -49,7 +50,11 @@ export interface GridTemplate extends GridTemplateSummary {
   zones: GridTemplateZoneSlot[];
 }
 
+export type Contacts = Record<'name' | 'address' | 'phone' | 'whatsapp' | 'instagram' | 'map' | 'website' | 'ru' | 'az' | 'en', string>;
+
 export interface Venue {
+  contacts?: Contacts | null;
+  cancelled?: boolean;
   id: string;
   name: string;
   slug: string;

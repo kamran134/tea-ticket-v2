@@ -2,10 +2,11 @@ import type { Venue } from '../types';
 
 type EventTiming = 'active' | 'upcoming' | 'past';
 
-/** The event date is also used as the cutoff on the public event page. */
-export function eventTiming(venue: Pick<Venue, 'date' | 'active'>, now = Date.now()): EventTiming {
+export const EVENT_VISIBILITY_MS = 2 * 60 * 60 * 1000;
+export function eventTiming(venue: Pick<Venue, 'date' | 'active' | 'cancelled'>, now = Date.now()): EventTiming {
+  if (venue.cancelled) return 'past';
   const time = venue.date ? new Date(venue.date).getTime() : NaN;
-  if (Number.isFinite(time) && time < now) return 'past';
+  if (Number.isFinite(time) && time + EVENT_VISIBILITY_MS <= now) return 'past';
   return venue.active ? 'active' : 'upcoming';
 }
 

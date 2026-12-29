@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto';
+import { contactSchema } from './contacts';
 import { furnitureSchema, type Furniture } from '../services/furniture';
 import { seatRows } from '../services/seatRows';
 import { Router } from 'express';
@@ -17,7 +19,7 @@ import { expireStaleBookings } from '../services/booking-expiry';
 import { syncSeatsForZoneTables, toSeatDto } from '../services/tableSeats';
 import { resolveZoneTableNumbers } from '../services/tableNumbers';
 import { normalizeDescription } from '../lib/sanitizeDescription';
-import { upcomingVenueWhere } from '../services/afisha';
+import { eventCutoff, upcomingVenueWhere } from '../services/afisha';
 import { admissionInputSchema, applyGeneralAdmission } from '../services/general-admission';
 
 const upload = multer({
@@ -40,7 +42,7 @@ venuesRouter.get('/', async (req, res) => {
       const venues = await prisma.venue.findMany({
         where: upcoming
           ? upcomingVenueWhere()
-          : (all ? ownerFilter : { active: true }),
+          : (all ? ownerFilter : upcomingVenueWhere(new Date(), true)),
         // Announced events have no date, so they go after the dated ones.
         orderBy: upcoming ? { date: { sort: 'asc', nulls: 'last' } } : { date: 'desc' },
       });
@@ -84,7 +86,7 @@ venuesRouter.get('/slug-available', requireAuth, requirePermission('events.creat
 venuesRouter.get('/by-slug/:slug', async (req, res) => {
   try {
     const venue = await prisma.venue.findUnique({ where: { slug: req.params.slug } });
-    if (!venue || !venue.active) {
+    if (!venue || !venue.active || (venue.date && venue.date <= eventCutoff())) {
       return res.status(404).json({ success: false, error: 'Venue not found' });
     }
     return res.json({ success: true, data: venue });
@@ -125,6 +127,7 @@ const createVenueSchema = z.object({
   generalAdmission: z.boolean().optional(),
   admission: admissionInputSchema.optional(),
   slug: z.string().min(1).max(100).optional(),
+  contacts: contactSchema.nullish(),
   description: descriptionSchema,
   descriptionAz: descriptionSchema,
   descriptionEn: descriptionSchema,
@@ -154,6 +157,7 @@ venuesRouter.post('/', requireAuth, requirePermission('events.create'), async (r
     const venue = await prisma.$transaction(async tx => {
       const created = await tx.venue.create({
         data: {
+          contacts: parsed.data.contacts ?? undefined,
           name: parsed.data.name,
           active: parsed.data.active ?? true,
           date,
@@ -206,6 +210,7 @@ const patchVenueSchema = z.object({
   floorPlanImage: z.string().nullable().optional(),
   posterImage: z.string().nullable().optional(),
   slug: z.string().min(1).max(100).optional(),
+  contacts: contactSchema.nullish(),
   description: descriptionSchema,
   descriptionAz: descriptionSchema,
   descriptionEn: descriptionSchema,
@@ -221,7 +226,7 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
   if (!parsed.success) {
     return res.status(400).json({ success: false, error: parsed.error.issues[0].message });
   }
-  const { slug, date, description, descriptionAz, descriptionEn, ageRating, generalAdmission, admission, ...rest } = parsed.data;
+  const { contacts, slug, date, description, descriptionAz, descriptionEn, ageRating, generalAdmission, admission, ...rest } = parsed.data;
   const normalizedSlug = slug !== undefined ? slugify(slug) : undefined;
   if (slug !== undefined && !normalizedSlug) {
     return res.status(400).json({ success: false, error: 'Invalid slug' });
@@ -250,10 +255,15 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
     }
 
     const venue = await prisma.$transaction(async tx => {
+      const [current] = await tx.$queryRaw<{date: Date | null; cancelled: boolean}[]>`SELECT date, cancelled FROM "Venue" WHERE id = ${req.params.id} FOR UPDATE`;
+      if (current.cancelled || (current.date && current.date <= eventCutoff())) {
+        throw new AppError(ErrorCodes.VALIDATION_ERROR, 'Мероприятие в архиве', 409);
+      }
       await applyGeneralAdmission(tx, req.params.id, { generalAdmission, admission });
       return tx.venue.update({
         where: { id: req.params.id },
         data: {
+          contacts: contacts === null ? Prisma.DbNull : contacts,
           ...rest,
           ...schedule,
           ...(normalizedSlug !== undefined && { slug: normalizedSlug }),
@@ -278,34 +288,62 @@ venuesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), async 
   }
 });
 
-venuesRouter.delete('/:id', requireAuth, requirePermission('events.delete'), async (req, res) => {
+// Copy the room and its numbering without carrying sales, links or visitor data over.
+venuesRouter.post('/:id/duplicate', requireAuth, requirePermission('events.create'), requirePermission('events.edit'), async (req,res,next) => {
   try {
-    const venue = await prisma.venue.findUnique({
-      where: { id: req.params.id },
-      select: { id: true, name: true, slug: true, createdById: true },
+    const actor = actorOf(req);
+    await loadOwnedVenue(req.params.id, actor);
+    const copy = await prisma.$transaction(async tx => {
+      const source = await tx.venue.findUniqueOrThrow({
+        where: { id: req.params.id },
+        include: { zones: { include: { tables: true, seats: true } } },
+      });
+      const draft = await tx.venue.create({ data: {
+        name: source.name, slug: generateSoonSlug(source.name), active: false, soon: true,
+        createdById: actor.id, salesDisabled: source.salesDisabled, currency: source.currency,
+        venueName: source.venueName, venueAddress: source.venueAddress, ageRating: source.ageRating,
+        description: source.description, descriptionAz: source.descriptionAz, descriptionEn: source.descriptionEn,
+        contacts: source.contacts ?? undefined, posterImage: source.posterImage, floorPlanImage: source.floorPlanImage,
+      } });
+      const ids = new Map<string,string>();
+      for (const zone of source.zones) {
+        const { tables, seats, ...fields } = zone;
+        const created = await tx.zone.create({ data: { ...fields, id: undefined, venueId: draft.id } });
+        ids.set(zone.id, created.id);
+        const tableIds = new Map(tables.map(t => [t.id, randomUUID()]));
+        if (tables.length) await tx.zoneTable.createMany({
+          data: tables.map(t => ({ ...t, id: tableIds.get(t.id), zoneId: created.id })),
+        });
+        if (seats.length) await tx.seat.createMany({
+          data: seats.map(s => ({ ...s, id: undefined, zoneId: created.id, tableId: s.tableId ? tableIds.get(s.tableId) : null })),
+        });
+      }
+      const layout = source.gridLayout as { cells: string[][] } | null;
+      return tx.venue.update({ where: { id: draft.id }, data: {
+        generalAdmission: source.generalAdmission,
+        admissionZoneId: source.admissionZoneId ? ids.get(source.admissionZoneId) : null,
+        gridLayout: layout ? { ...layout, cells: layout.cells.map(row => row.map(cell => ids.get(cell) ?? cell)) } : undefined,
+      } });
     });
-    if (!venue) {
-      return res.status(404).json({ success: false, error: 'Venue not found' });
-    }
-    assertVenueAccess(actorOf(req), venue.createdById);
-    const deletedTickets = await prisma.$transaction(async (tx) => {
-      const tickets = await tx.ticket.deleteMany({ where: { venueId: venue.id } });
-      await tx.venue.delete({ where: { id: venue.id } });
-      return tickets.count;
-    });
-    await recordAudit({
-      action: AuditActions.VENUE_DELETE,
-      actor: actorOf(req),
-      req,
-      resource: 'venue',
-      resourceId: venue.id,
-      metadata: { name: venue.name, slug: venue.slug, tickets: deletedTickets },
-    });
-    return res.json({ success: true, data: { deleted: true } });
+    await recordAudit({ action: AuditActions.VENUE_CREATE, actor, req, resource: 'venue', resourceId: copy.id, metadata: { source: req.params.id } });
+    res.status(201).json({ success:true, data:copy });
+  } catch (err) {
+    if (err instanceof AppError) return failApp(res,err);
+    next(err);
+  }
+});
+
+venuesRouter.post('/:id/cancel', requireAuth, requirePermission('events.edit'), async (req, res) => {
+  try {
+    const actor = actorOf(req);
+    const id = req.params.id;
+    await loadOwnedVenue(id, actor);
+    const venue = await prisma.venue.update({ where: { id }, data: { active: false, cancelled: true } });
+    await recordAudit({ action: AuditActions.CANCEL, actor, resource: 'venue', resourceId: id, req });
+    res.json({ success: true, data: venue });
   } catch (err) {
     if (err instanceof AppError) return failApp(res, err);
-    console.error('[venues.delete]', err);
-    return res.status(500).json({ success: false, error: 'Failed to delete venue' });
+    return fail(res, 500, ErrorCodes.INTERNAL_ERROR, 'Ошибка отмены');
   }
 });
 
@@ -447,6 +485,9 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
 
   try {
     const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "Venue" WHERE id = ${venueId} FOR UPDATE`;
+      const current = await tx.venue.findUniqueOrThrow({ where: { id: venueId }, select: { gridLayout: true } });
+      if (JSON.stringify(current.gridLayout) !== JSON.stringify(previousLayout)) throw new GridConflictError('Схема изменилась. Обновите страницу.');
       const rowNumbering = parsed.data.rowNumbering ?? previousLayout?.rowNumbering ?? false;
       const labels = rowNumbering ? seatRows(cells, seatedZoneIds) : null;
       for (const zoneId of seatedZoneIds) {
@@ -550,7 +591,7 @@ venuesRouter.put('/:id/grid-layout', requireAuth, requirePermission('events.edit
             throw new GridConflictError('Недостаточно мест для действующих билетов', ErrorCodes.TABLE_CAPACITY_EXCEEDED);
           }
           if ((before || after) && (!before || !after || before.shape !== after.shape ||
-              before.turn !== after.turn || before.slots.some((slot, i) => after.slots[i] !== slot))) {
+              JSON.stringify(before.groups) !== JSON.stringify(after.groups) || before.turn !== after.turn || before.slots.some((slot, i) => after.slots[i] !== slot))) {
             throw new GridConflictError(`Стол № ${t.number} уже забронирован. Нельзя менять существующие места.`);
           }
         }

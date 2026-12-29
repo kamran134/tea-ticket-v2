@@ -1,3 +1,4 @@
+import { eventCutoff } from '../afisha';
 import type { PrismaClient, Venue } from '@prisma/client';
 import { isSellableZone, sellableZoneWhere } from '../general-admission';
 import { loadZonesWithAvailability } from '../zone-availability';
@@ -81,18 +82,16 @@ async function loadEventPage(prisma: PrismaClient, path: string, slug: string, n
     where: { slug, active: true },
     select: { ...VENUE_SELECT, generalAdmission: true, admissionZoneId: true },
   });
-  if (!venue) return { kind: 'not-found', path };
+  if (!venue || (venue.date && venue.date <= eventCutoff(now))) return { kind: 'not-found', path };
 
-  const { id: _id, generalAdmission, admissionZoneId, ...fields } = venue;
+  const { id, generalAdmission, admissionZoneId, ...fields } = venue;
   const posterImage = venue.posterImage ?? (venue.soon ? SOON_POSTER_PATH : null);
-  // Same cut-off as ticket registration (routes/tickets.ts): sales stop at the start time.
-  if (venue.date !== null && venue.date < now) return { kind: 'past-event', path, event: { ...fields, posterImage, prices: [] } };
 
   // A listing-only event has no prices of ours to show or to put into offers; those of a SOON
   // event are not public yet.
   if (venue.salesDisabled || venue.soon) return { kind: 'event', path, event: { ...fields, posterImage, prices: [] } };
 
-  const zones = await loadZonesWithAvailability(prisma, venue.id, sellableZoneWhere({ generalAdmission, admissionZoneId }));
+  const zones = await loadZonesWithAvailability(prisma, id, sellableZoneWhere({ generalAdmission, admissionZoneId }));
   return {
     kind: 'event',
     path,
@@ -106,7 +105,7 @@ async function loadEventPage(prisma: PrismaClient, path: string, slug: string, n
 
 async function loadHomePage(prisma: PrismaClient, now: Date): Promise<SeoPage> {
   const venues = await prisma.venue.findMany({
-    where: { active: true, date: { gte: now } },
+    where: { active: true, date: { gt: eventCutoff(now) } },
     orderBy: { date: 'asc' },
     select: {
       ...VENUE_SELECT,

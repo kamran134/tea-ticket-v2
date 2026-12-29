@@ -112,6 +112,24 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return json.data;
 }
 
+export function adminRequest<T>(path: string, method = 'GET', body?: unknown) {
+  return request<T>('/api/' + path, { method, headers: authHeaders(), body: JSON.stringify(body) });
+}
+
+export async function downloadGuests(path: string, body: unknown, admin = false) {
+  const response = await fetch(API_URL + '/api/guests/' + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(admin ? authHeaders() : {}) },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error('Ссылка недействительна или срок её действия истёк');
+  const blob = await response.blob();
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'guests.' + (blob.type.includes('pdf') ? 'pdf' : 'xlsx');
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
 function authHeaders(): Record<string, string> {
   const token = localStorage.getItem('admin_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -277,13 +295,6 @@ export const api = {
     });
   },
 
-  async deleteVenue(id: string): Promise<{ deleted: boolean }> {
-    return request(`/api/venues/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: authHeaders(),
-    });
-  },
-
   async toggleVenue(id: string, active: boolean): Promise<Venue> {
     return request(`/api/venues/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -306,6 +317,7 @@ export const api = {
     ageRating?: string | null;
     venueName?: string | null;
     venueAddress?: string | null;
+    contacts?: Venue['contacts'];
   }): Promise<Venue> {
     return request(`/api/venues/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -540,13 +552,6 @@ export const api = {
     return request(`/api/tickets?${params.toString()}`, { headers: authHeaders() });
   },
 
-  async deleteTicket(id: string): Promise<{ deleted: boolean }> {
-    return request(`/api/tickets/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: authHeaders(),
-    });
-  },
-
   async updateTicketStatus(id: string, status: 'CONFIRMED' | 'REJECTED'): Promise<Ticket> {
     return request(`/api/tickets/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
@@ -584,6 +589,7 @@ export const api = {
     ageRating?: string | null;
     venueName?: string | null;
     venueAddress?: string | null;
+    contacts?: Venue['contacts'];
   }): Promise<Venue> {
     const ageRating = data.ageRating?.trim() || null;
     return request('/api/venues', {
@@ -604,6 +610,7 @@ export const api = {
         ...(ageRating ? { ageRating } : {}),
         venueName: data.venueName ?? null,
         venueAddress: data.venueAddress ?? null,
+        contacts: data.contacts,
       }),
     });
   },

@@ -142,7 +142,7 @@ interface Props {
 
 export function GridMapEditor({ venue, onVenueUpdated }: Props) {
   const auth = useAdminAuth();
-  const canDeleteTemplates = auth.can('events.delete');
+  const canDeleteTemplates = auth.can('events.deletetemplates');
   const initial = venue.gridLayout;
   const [rowNumbering, setRowNumbering] = useState(initial?.rowNumbering ?? false);
   const currency = venue.currency;
@@ -1230,11 +1230,27 @@ export function GridMapEditor({ venue, onVenueUpdated }: Props) {
       </div>}
       {picker && <FurniturePicker initial={picker.value}
         title={targetKey ? `Стол № ${numberDraft.numbers[targetKey]}` : 'Шаблон для новых столов'}
+        whole={(picker.mode === 'new' ? newDeposit.depositMode :
+          (target ? zoneById.get(cells[target.row][target.col])?.zone : selected)?.depositMode) === 'WHOLE'}
         placed={!!target} booked={!!targetKey && booked.has(targetKey)}
         close={() => setPicker(null)}
         apply={(value, action) => {
           const zoneId = target ? cells[target.row][target.col] : activeTool;
-          if (picker.mode === 'new') setNewFurniture(value);
+          if (target && action === 'batch') {
+            if (target.slots.length !== value.slots.length) return 'Сначала сохраните изменение количества мест.';
+            const updated = [...placedFurniture];
+            for (const { zoneId: id, box } of tableBoxes) {
+              const row = box.minRow, col = box.minCol;
+              if (id !== zoneId || booked.has(tableNumberKey(id,row,col))) continue;
+              const zone = zones.find(z => z.id === id)!;
+              const original = configs.get(row*100+col) ?? { ...preset(zone.tableShape ?? 'ROUND', zone.tableChairs ?? 4), row,col };
+              if (original.slots.length !== value.slots.length) continue;
+              const i = updated.indexOf(original);
+              updated[i < 0 ? updated.length : i] = { ...original, groups: value.groups };
+            }
+            setFurniture(updated);
+          }
+          else if (picker.mode === 'new') setNewFurniture(value);
           else if (target && action === 'delete') eraseTable(target);
           else if (target && action === 'move') setMoving({ ...value, row: target.row, col: target.col });
           else {

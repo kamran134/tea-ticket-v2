@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'crypto';
+import { EVENT_DURATION_MS } from './afisha';
 import { prisma } from '../db';
 
 /** Baku has no DST since 2016, so the event day boundary is a fixed UTC+4. */
@@ -24,11 +25,12 @@ export function hashPassSecret(secret: string): string {
 }
 
 /**
- * Midnight (Asia/Baku) that ends the event day. An announced event without a date
+ * Two hours after the start. An announced event without a date
  * yet ends with the current day, so a link handed out for it still burns tonight.
  */
 export function passExpiry(eventDate: Date | null, now: Date = new Date()): Date {
-  const reference = eventDate ?? now;
+  if (eventDate) return new Date(eventDate.getTime() + EVENT_DURATION_MS);
+  const reference = now;
   const bakuDayStart = Math.floor((reference.getTime() + BAKU_OFFSET_MS) / DAY_MS) * DAY_MS;
   return new Date(bakuDayStart + DAY_MS - BAKU_OFFSET_MS);
 }
@@ -38,9 +40,9 @@ export async function findValidPass(secret: string, now: Date = new Date()): Pro
   if (!secret) return null;
   const pass = await prisma.checkinPass.findUnique({
     where: { tokenHash: hashPassSecret(secret) },
-    select: { id: true, venueId: true, label: true, expiresAt: true, revokedAt: true, lastUsedAt: true },
+    select: { venue: { select: { date: true, cancelled: true } }, id: true, venueId: true, label: true, expiresAt: true, revokedAt: true, lastUsedAt: true },
   });
-  if (!pass || pass.revokedAt || pass.expiresAt <= now) return null;
+  if (!pass || pass.revokedAt || pass.venue.cancelled || (pass.venue.date && passExpiry(pass.venue.date) <= now) || pass.expiresAt <= now) return null;
 
   if (!pass.lastUsedAt || now.getTime() - pass.lastUsedAt.getTime() > LAST_USED_THROTTLE_MS) {
     await prisma.checkinPass

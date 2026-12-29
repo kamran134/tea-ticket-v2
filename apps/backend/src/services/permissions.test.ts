@@ -30,7 +30,7 @@ describe('can()', () => {
   });
 
   it('denies a permission that is not on the list', () => {
-    expect(can(actor(['events.view']), 'events.delete')).toBe(false);
+    expect(can(actor(['events.view']), 'events.deletetemplates')).toBe(false);
   });
 
   it('grants everything to a super admin even with an empty permission list', () => {
@@ -43,7 +43,7 @@ describe('can()', () => {
   it('canAll requires every code', () => {
     const a = actor(['events.view', 'events.edit']);
     expect(canAll(a, ['events.view', 'events.edit'])).toBe(true);
-    expect(canAll(a, ['events.view', 'events.delete'])).toBe(false);
+    expect(canAll(a, ['events.view', 'events.deletetemplates'])).toBe(false);
   });
 });
 
@@ -93,15 +93,15 @@ describe('system role presets', () => {
     expect(can(manager, 'tickets.edit')).toBe(true);
     expect(can(manager, 'tickets.checkin')).toBe(true);
     expect(can(manager, 'tickets.refund')).toBe(false);
-    expect(can(manager, 'tickets.delete')).toBe(false);
-    expect(can(manager, 'events.delete')).toBe(false);
+    expect(can(manager, 'tickets.export')).toBe(false);
+    expect(can(manager, 'events.deletetemplates')).toBe(false);
     expect(can(manager, 'users.view')).toBe(false);
   });
 
   it('admin manages content but cannot manage roles or write users', () => {
     const admin = actor(SYSTEM_ROLES.find(r => r.slug === 'admin')!.permissions);
-    expect(can(admin, 'events.delete')).toBe(true);
-    expect(can(admin, 'tickets.delete')).toBe(true);
+    expect(can(admin, 'events.deletetemplates')).toBe(true);
+    expect(can(admin, 'tickets.export')).toBe(true);
     expect(can(admin, 'tickets.refund')).toBe(true);
     expect(can(admin, 'users.view')).toBe(true);
     expect(can(admin, 'users.create')).toBe(false);

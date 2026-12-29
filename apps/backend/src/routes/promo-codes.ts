@@ -1,3 +1,4 @@
+import { eventCutoff } from '../services/afisha';
 import { Router } from 'express';
 import { Prisma, PromoCode, PromoDiscountType } from '@prisma/client';
 import { z } from 'zod';
@@ -134,7 +135,7 @@ promoCodesRouter.post('/quote', async (req, res) => {
     if (!venue) {
       throw new AppError(ErrorCodes.EVENT_NOT_FOUND, 'Event not found', 404);
     }
-    if (!venue.active || (venue.date !== null && venue.date < now)) {
+    if (!venue.active || (venue.date !== null && venue.date <= eventCutoff(now))) {
       throw new AppError(ErrorCodes.EVENT_NOT_AVAILABLE, 'Event is not available for purchase', 409);
     }
 
@@ -315,7 +316,7 @@ promoCodesRouter.patch('/:id', requireAuth, requirePermission('events.edit'), as
 });
 
 // DELETE /api/promo-codes/:id
-promoCodesRouter.delete('/:id', requireAuth, requirePermission('events.delete'), async (req, res) => {
+promoCodesRouter.delete('/:id', requireAuth, requirePermission('events.deletetemplates'), async (req, res) => {
   try {
     const actor = actorOf(req);
     const promo = await loadOwnedPromo(req.params.id, actor);

@@ -23,6 +23,8 @@ import { seoRouter } from './routes/seo';
 import { loadSeoIndexingEnabled } from './services/seo/indexing';
 import { buyRouter } from './routes/buy';
 import { checkinRouter } from './routes/checkin';
+import { contactsRouter } from './routes/contacts';
+import { guestRouter } from './routes/guests';
 import { checkinPassesRouter } from './routes/checkin-passes';
 import { mockPaymentsRouter } from './routes/mock-payments';
 import { testRouter } from './routes/test';
@@ -133,6 +135,8 @@ export function createApp(options?: {
   app.use('/api/inbound-emails', inboundEmailsRouter);
   app.use('/api/tickets', ticketsRouter);
   app.use('/api/venues/:venueId/checkin-passes', checkinPassesRouter);
+  app.use('/api/contact-templates', contactsRouter);
+  app.use('/api/guests', guestRouter);
   app.use('/api/venues', venuesRouter);
   app.use('/api/checkin', checkinRouter);
   app.use('/api/zones', zonesRouter);

@@ -25,17 +25,23 @@ interface Props {
   initial: Furniture;
   title: string;
   close: () => void;
-  apply: (value: Furniture, action: 'apply' | 'copy' | 'move' | 'delete') => string | undefined;
+  apply: (value: Furniture, action: 'apply' | 'batch' | 'copy' | 'move' | 'delete') => string | undefined;
   placed?: boolean;
+  whole?: boolean;
   booked?: boolean;
 }
 
-export function FurniturePicker({ initial, title, close, apply, placed, booked }: Props) {
+export function FurniturePicker({ initial, title, close, apply, placed, booked, whole }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string>();
   const [history, setHistory] = useState<Furniture[]>([]);
+  const [assign, setAssign] = useState(0);
   const change = (next: Furniture) => {
+    if (next.groups?.length !== next.slots.length) {
+      next = { ...next, groups: undefined };
+      setAssign(0);
+    }
     setError(undefined);
     setHistory(prev => [...prev, value]);
     setValue(next);
@@ -46,6 +52,8 @@ export function FurniturePicker({ initial, title, close, apply, placed, booked }
     return () => el.close();
   }, []);
   const { shape, slots, turn } = value;
+  const colors = ['#96dfbf','#92c5ff','#f7c787','#d7b7fe','#f9aaba','#83dedf','#b9dc77','#edd67d','#a0aae3','#e6af88','#a7d2d8','#d5d5da'];
+  const groups = value.groups;
   const size = furnitureSize(value);
   const positions = furnitureMarkers({ ...preset(shape, 12), turn }, size);
   return (
@@ -77,19 +85,52 @@ export function FurniturePicker({ initial, title, close, apply, placed, booked }
               const index = slots.indexOf(slot);
               const selected = index !== -1;
               return <button key={slot} type="button" aria-pressed={selected}
-                aria-label={selected ? `Убрать место ${index + 1}` : `Добавить место в позицию ${slot + 1}`}
-                disabled={selected && slots.length === 1}
+                aria-label={assign && groups ? `Место ${index + 1}, назначить группу ${assign}` : selected ? `Убрать место ${index + 1}` : `Добавить место в позицию ${slot + 1}`}
+                disabled={assign && groups ? !selected : selected && slots.length === 1}
                 className={'absolute -translate-x-1/2 -translate-y-1/2 rounded-full w-7 h-7 sm:w-8 sm:h-8 font-semibold text-sm ' +
                   (selected ? 'bg-brand text-neutral-950 shadow' : 'bg-white text-gray-700 border border-dashed border-gray-400 hover:border-brand')}
-                style={{ left: m.x / size.cols * 100 + '%', top: m.y / size.rows * 100 + '%' }}
-                onClick={() => change({ ...value, slots: selected ? slots.filter(i => i !== slot) : [...slots, slot] })}>
+                style={{ backgroundColor: selected && groups ? colors[groups[index]-1] : undefined, left: m.x / size.cols * 100 + '%', top: m.y / size.rows * 100 + '%' }}
+                onClick={() => assign && groups ? change({ ...value, groups: groups.map((g,i) => index === i ? assign : g) }) :
+                  change({ ...value, slots: selected ? slots.filter(i => i !== slot) : [...slots, slot] })}>
                 {selected ? index + 1 : '+'}
               </button>;
             })}
           </div>
         </div>
         <p className="text-sm">{booked ? 'Есть бронирования. Можно скопировать стол.' :
+          assign && groups ? 'Нажимайте на места на схеме, чтобы назначить выбранную группу.' :
           'Нажмите «+», чтобы добавить место, или номер, чтобы убрать его.'}</p>
+        <div className="border-t pt-3 space-y-2">
+          <strong>Формат продажи</strong>
+          {whole ? <p className="text-sm">Зона с депозитом за весь стол. Чтобы разделить места, измените условия депозита зоны.</p> : <>
+          <div className="flex flex-wrap gap-1">
+            {[0,slots.length,2,3].filter((n,i,a) => n <= slots.length && a.indexOf(n) === i).map(n =>
+              <button type="button" key={n} className={chip} onClick={() => {
+                change({...value, groups: n ? slots.map((_,i) => Math.floor(i/n)+1) : undefined});
+                setAssign(0);
+              }}>{!n ? 'По одному' : n === slots.length ? 'Весь стол' : 'По ' + n}</button>)}
+            {slots.length === 5 && <button type="button" className={chip} onClick={() => {
+              change({...value,groups:[1,1,2,2,2]}); setAssign(0);
+            }}>2 + 3</button>}
+            <button type="button" className={chip} onClick={() => {
+              change({...value,groups:groups ?? slots.map((_,i) => i+1)}); setAssign(1);
+            }}>Вручную</button>
+          </div>
+          <p className="text-sm">{groups ? 'Группы · ' + [...new Set(groups)].map(g => groups.filter(id => g === id).length).join(' + ') : 'Каждое место отдельно'}</p>
+          {groups && <>
+            <div className="flex gap-1 flex-wrap">
+              {slots.map((_,i) => <button key={i} type="button" aria-pressed={assign === i+1}
+                style={{backgroundColor:colors[i]}} className={chip + ' text-neutral-950 ' + (assign === i+1 ? 'ring-2 ring-black' : '')}
+                onClick={() => setAssign(i+1)}>№{i+1}</button>)}
+            </div>
+            <p className="text-xs">Выберите номер группы и отметьте стулья. Одинаковые цвета продаются вместе.</p>
+            {!!assign && <button type="button" className="underline text-sm" onClick={() => setAssign(0)}>Завершить распределение</button>}
+          </>}
+          {placed && <button type="button" className="text-sm underline" onClick={() => setError(apply(value,'batch'))}>
+            Применить формат ко всем незабронированным столам зоны на {slots.length} мест
+          </button>}
+          </>}
+        </div>
         <div className="flex items-center justify-between gap-1">
           <button type="button" className={chip} onClick={() => change({ ...value, turn: (turn + 1) % 4 })}>↻ 90°</button>
           <strong>Мест · {slots.length}</strong>

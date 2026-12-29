@@ -6,6 +6,13 @@ const past = '2026-12-22T12:00:00Z';
 const future = '2026-12-24T12:00:00Z';
 
 describe('event timing', () => {
+  it('hides an event exactly two hours after it starts', () => {
+    const venue = { date: past, active: true };
+    const end = Date.parse(past) + 7_200_000;
+    expect(eventTiming(venue, end - 1)).toBe('active');
+    expect(eventTiming(venue, end)).toBe('past');
+  });
+
   it('prioritizes the date for past events and the publication status for future events', () => {
     expect(eventTiming({ date: past, active: true }, now)).toBe('past');
     expect(eventTiming({ date: past, active: false }, now)).toBe('past');

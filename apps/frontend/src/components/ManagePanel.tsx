@@ -1,7 +1,9 @@
 import { GiftsTab } from './admin/GiftsTab';
 import { effectivePosterSrc } from '../lib/posters';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { api, ApiError } from '../services/api';
+import { ContactEditor } from './admin/ContactEditor';
+import { GuestDialog } from './admin/GuestDialog';
+import { api, adminRequest } from '../services/api';
 import type { Venue, Ticket, TicketStatus, TicketEmailDeliveryStatus, PermissionCode } from '../types';
 import { formatPrice } from '../types';
 import { toast } from '../services/toast';
@@ -140,23 +142,20 @@ function TicketAmount({ ticket, currency }: { ticket: Ticket; currency: string }
   );
 }
 
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
 const EVENT_DATE_HORIZON_YEARS = 5;
 const EVENT_SLOT_RANGE_ERROR = 'Нельзя выбрать прошедшую дату или время. Дата — не дальше 5 лет.';
 
 function formatLocalDate(d: Date): string {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return new Date(d.getTime() + 4 * 3600000).toISOString().slice(0,10);
 }
 
 function formatLocalTime(d: Date): string {
-  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  return new Date(d.getTime() + 4 * 3600000).toISOString().slice(11,16);
 }
 
 function eventDateBounds(now: Date): { min: string; max: string } {
-  const max = new Date(now.getFullYear() + EVENT_DATE_HORIZON_YEARS, now.getMonth(), now.getDate());
+  const max = new Date(now);
+  max.setUTCFullYear(max.getUTCFullYear() + EVENT_DATE_HORIZON_YEARS);
   return { min: formatLocalDate(now), max: formatLocalDate(max) };
 }
 
@@ -176,7 +175,7 @@ function toTimeInputValue(iso: string): string {
 }
 
 function combineDateAndTime(date: string, time: string): string {
-  return `${date}T${time}`;
+  return `${date}T${time}:00+04:00`;
 }
 
 function toIsoFromDateAndTime(date: string, time: string): string {
@@ -300,8 +299,8 @@ function VenueDateTimeFields({
   const minTime = date === minDate ? formatLocalTime(now) : undefined;
 
   useEffect(() => {
-    if (minTime && time && time < minTime) onTimeChange('');
-  }, [minTime, time, onTimeChange]);
+    if (required && minTime && time && time < minTime) onTimeChange('');
+  }, [required, minTime, time, onTimeChange]);
 
   const refreshNow = () => setNow(new Date());
 
@@ -332,7 +331,7 @@ function VenueDateTimeFields({
         />
       </label>
       <div className="block min-w-0">
-        <span className="text-xs text-gray-500 mb-1 block">Время</span>
+        <span className="text-xs text-gray-500 mb-1 block">Время (Баку)</span>
         <VenueTimeSelect
           value={time}
           onChange={handleTimeChange}
@@ -358,6 +357,15 @@ export function ManagePanel() {
   const [step, setStep] = useState(0);
   const [savingEvent, setSavingEvent] = useState(false);
   const [poster, setPoster] = useState<File>();
+  const [list, setList] = useState<'active' | 'upcoming' | 'past'>('active');
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, []);
+  const [guests, setGuests] = useState<Venue | null>(null);
+  const [contacts, setContacts] = useState<Venue['contacts']>(null);
+  const [editContacts, setEditContacts] = useState<Venue['contacts']>(null);
   const [venueSearch, setVenueSearch] = useState('');
   const [newVenueName, setNewVenueName] = useState('');
   const [newVenueDate, setNewVenueDate] = useState('');
@@ -478,6 +486,7 @@ export function ManagePanel() {
     try {
       setSavingEvent(true);
       const venue = await api.createVenue({
+        contacts,
         active: !canEditEvents,
         name: newVenueName.trim(),
         soon: newVenueSoon,
@@ -489,6 +498,8 @@ export function ManagePanel() {
         ageRating: newVenueAgeRating || null,
         ...venuePlacePayload(newVenuePlace),
       });
+      setContacts(null);
+      setList(eventTiming(venue));
       setVenues(v => [venue, ...v]);
       if (poster && canEditEvents) await uploadPoster(venue.id, poster);
       setPoster(undefined);
@@ -520,6 +531,7 @@ export function ManagePanel() {
 
   const startEditVenue = (v: Venue) => {
     setEditingVenueId(v.id);
+    setEditContacts(v.contacts);
     setEditVenueName(v.name);
     setEditVenueDate(v.date ? toDateInputValue(v.date) : '');
     setEditVenueTime(v.date ? toTimeInputValue(v.date) : '');
@@ -570,6 +582,7 @@ export function ManagePanel() {
     setSavingVenueEdit(true);
     try {
       const updated = await api.updateVenue(id, {
+        contacts: editContacts,
         name: editVenueName.trim(),
         soon: editVenueSoon,
         date: editVenueSoon ? null : toIsoFromDateAndTime(editVenueDate, editVenueTime),
@@ -592,6 +605,7 @@ export function ManagePanel() {
   const toggleVenueActive = async (id: string, active: boolean) => {
     try {
       const updated = await api.toggleVenue(id, active);
+      setList(eventTiming(updated));
       setVenues(v => v.map(venue => (venue.id === updated.id ? updated : venue)));
     } catch (err) {
       toast.error(errMsg(err));
@@ -621,25 +635,6 @@ export function ManagePanel() {
     }
   };
 
-  const deleteVenue = (venue: Venue) => {
-    requestConfirm(
-      'Удалить мероприятие?',
-      `«${venue.name}» и все его билеты будут удалены безвозвратно.`,
-      async () => {
-        try {
-          await api.deleteVenue(venue.id);
-          setVenues(list => list.filter(item => item.id !== venue.id));
-          if (selectedVenueId === venue.id) setSelectedVenueId('');
-          if (editingVenueId === venue.id) setEditingVenueId(null);
-          if (filterVenueId === venue.id) setFilterVenueId('');
-          toast.success('Мероприятие удалено');
-        } catch (err) {
-          toast.error(errMsg(err));
-        }
-      },
-    );
-  };
-
   const uploadPoster = async (id: string, file: File) => {
     setUploadingPosterId(id);
     try {
@@ -654,62 +649,6 @@ export function ManagePanel() {
   };
 
   // --- Ticket handlers ---
-
-  // A card-paid ticket can't be deleted until its money is returned (the server
-  // refuses with TICKET_PAID) — say so up front and offer the refund instead.
-  const explainCardPaidTicket = (ticket: Ticket) => {
-    const canRefundThis = canRefundTickets && refundableTickets([ticket]).length > 0;
-    if (ticket.status === 'CONFIRMED') {
-      setPendingConfirm({
-        title: 'Билет оплачен картой',
-        message: canRefundThis
-          ? `Билет «${ticket.name}» куплен картой — удалить его можно только после возврата денег. Сначала оформите возврат.`
-          : `Билет «${ticket.name}» куплен картой — удалить его можно только после возврата денег.`,
-        confirmLabel: canRefundThis ? 'Вернуть деньги' : 'Понятно',
-        cancelLabel: canRefundThis ? 'Закрыть' : null,
-        danger: false,
-        onConfirm: () => { if (canRefundThis) setRefundTickets([ticket]); },
-      });
-      return;
-    }
-    setPendingConfirm({
-      title: 'Идёт оплата картой',
-      message: `По билету «${ticket.name}» открыта страница оплаты банка. Удалить его можно после того, как оплата завершится или истечёт.`,
-      confirmLabel: 'Понятно',
-      cancelLabel: null,
-      danger: false,
-      onConfirm: () => {},
-    });
-  };
-
-  const deleteTicket = (ticket: Ticket) => {
-    if (ticket.cardMoneyHeld) {
-      explainCardPaidTicket(ticket);
-      return;
-    }
-    const isGroup = Boolean(ticket.groupId);
-    requestConfirm(
-      'Удалить билет?',
-      isGroup
-        ? `Билет «${ticket.name}» будет удалён безвозвратно. Остальные участники группы останутся.`
-        : `Билет «${ticket.name}» будет удалён безвозвратно.`,
-      async () => {
-        try {
-          await api.deleteTicket(ticket.id);
-          setAllTickets(ts => ts.filter(t => t.id !== ticket.id));
-          toast.success('Билет удалён');
-        } catch (err) {
-          if (err instanceof ApiError && err.code === 'TICKET_PAID') {
-            // Paid while the list was open: remember it and explain in place.
-            setAllTickets(ts => ts.map(t => (t.id === ticket.id ? { ...t, cardMoneyHeld: true } : t)));
-            explainCardPaidTicket(ticket);
-            return;
-          }
-          toast.error(errMsg(err));
-        }
-      },
-    );
-  };
 
   // Receipts are served via an authenticated endpoint now, not a plain static
   // URL — a bare <a href> can't carry the admin token, so fetch it as a blob
@@ -756,7 +695,7 @@ export function ManagePanel() {
 
   // --- Derived state ---
 
-  const selectedVenue = venues.find(v => v.id === selectedVenueId);
+  const selectedVenue = venues.find(v => v.id === selectedVenueId && eventTiming(v,clock) !== 'past');
 
   const filterVenue = venues.find(v => v.id === filterVenueId);
   const ticketCurrency = filterVenue?.currency ?? '₼';
@@ -801,10 +740,10 @@ export function ManagePanel() {
 
   const canCreateEvents = auth.can('events.create');
   const canEditEvents = auth.can('events.edit');
-  const canDeleteEvents = auth.can('events.delete');
+  const canDeleteTemplates = auth.can('events.deletetemplates');
   const canEditTickets = auth.can('tickets.edit');
   const canRefundTickets = auth.can('tickets.refund');
-  const canDeleteTickets = auth.can('tickets.delete');
+
   const canCheckin = auth.can('tickets.checkin');
 
   // Mirrors backend canAccessVenue(): events.viewall only opens other admins'
@@ -816,7 +755,7 @@ export function ManagePanel() {
     if (!venueId) return false;
     return venues.find(v => v.id === venueId)?.createdById === admin.id;
   };
-  const editableVenues = venues.filter(v => ownsVenue(v.id));
+  const editableVenues = venues.filter(v => ownsVenue(v.id) && eventTiming(v,clock) !== 'past');
 
   return (
     <AdminLoginGate auth={auth} title="Управление">
@@ -943,6 +882,7 @@ export function ManagePanel() {
                 <input className="block mt-2 max-w-full" type="file" accept="image/*" onChange={e => setPoster(e.target.files?.[0])}/>
                 {poster && <span>{poster.name}</span>}
               </label>}
+              <ContactEditor value={contacts} change={setContacts} />
               <VenueDescriptionFields
                 value={newVenueDescriptions}
                 onChange={setNewVenueDescriptions}
@@ -1008,10 +948,17 @@ export function ManagePanel() {
             </form>)}
 
             <div className="space-y-3">
-              {venues.filter(v => [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => (
+              <div className="flex flex-wrap gap-2">
+                {(['active','upcoming','past'] as const).map((state,i) => <button key={state}
+                  aria-pressed={list === state} onClick={() => setList(state)}
+                  className={'rounded-xl px-3 py-2 text-sm ' + (state === list ? 'bg-brand text-neutral-950' : 'bg-white')}>
+                  {['Активные','Предстоящие и скрытые','Архив'][i]} · {venues.filter(v => eventTiming(v, clock) === state).length}
+                </button>)}
+              </div>
+              {venues.filter(v => eventTiming(v, clock) === list && [v.name,v.venueName].join(' ').toLowerCase().includes(venueSearch.trim().toLowerCase())).map(v => (
                 <div key={v.id} className={`admin-event-card admin-event-card--${eventTiming(v)} rounded-xl shadow-sm p-4`}>
-                  <div className="flex justify-between items-start gap-3">
-                    <div className="flex gap-3 min-w-0">
+                  <div className={'flex justify-between items-start gap-3 ' + (editingVenueId === v.id ? 'flex-col lg:flex-row' : '')}>
+                    <div className={'flex gap-3 min-w-0 ' + (editingVenueId === v.id ? 'w-full' : '')}>
                       {effectivePosterSrc(v) ? (
                         <img
                           src={effectivePosterSrc(v) ?? undefined}
@@ -1021,9 +968,9 @@ export function ManagePanel() {
                       ) : (
                         <div className="w-14 h-14 rounded-lg bg-gray-50 border border-gray-100 shrink-0" />
                       )}
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         {editingVenueId === v.id ? (
-                          <div className="space-y-1.5 mb-1.5">
+                          <div className="space-y-1.5 mb-1.5 w-full">
                             <input
                               type="text"
                               autoFocus
@@ -1065,6 +1012,7 @@ export function ManagePanel() {
                               required={!editVenueSoon}
                               disabled={editVenueSoon}
                             />
+                            <ContactEditor value={editContacts} change={setEditContacts} />
                             <VenuePlaceFields value={editVenuePlace} onChange={setEditVenuePlace} compact />
                             <VenueDescriptionFields
                               value={editVenueDescriptions}
@@ -1109,7 +1057,7 @@ export function ManagePanel() {
                               <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                                 v.active ? 'bg-brand/10 text-brand' : 'bg-gray-100 text-gray-500'
                               }`}>
-                                {v.active ? 'Активно' : 'Скрыто'}
+                                {v.cancelled ? 'Отменено' : list === 'past' ? 'Завершено' : v.active ? 'Активно' : 'Скрыто'}
                               </span>
                               {v.salesDisabled && (
                                 <span
@@ -1129,7 +1077,7 @@ export function ManagePanel() {
                               )}
                             </div>
                             <div className="text-sm text-gray-500 mt-0.5">
-                              {v.date ? new Date(v.date).toLocaleString('ru-RU') : 'SOON, дата уточняется'}
+                              {v.date ? formatPurchaseTime(v.date) : 'SOON, дата уточняется'}
                               {v.ageRating ? ` · ${v.ageRating}` : ''}
                               {v.venueName ? ` · ${v.venueName}` : ''}
                             </div>
@@ -1161,7 +1109,7 @@ export function ManagePanel() {
                             </button>
                           </div>
                         ) : (
-                          canEditEvents && ownsVenue(v.id) ? (
+                          list !== 'past' && canEditEvents && ownsVenue(v.id) ? (
                           <button
                             onClick={() => { setEditingSlugId(v.id); setEditingSlugValue(v.slug); }}
                             className="text-xs text-gray-400 hover:text-brand font-mono mt-1.5 truncate block"
@@ -1179,9 +1127,22 @@ export function ManagePanel() {
                     </div>
                     <div className="flex flex-col items-end gap-1.5 ml-4 shrink-0">
                       {auth.can('tickets.view') && <button className="text-xs hover:underline" onClick={() => { setFilterVenueId(v.id); setTab('tickets'); }}>Билеты</button>}
-                      {canEditEvents && ownsVenue(v.id) && !v.generalAdmission && !v.salesDisabled &&
+                      {list !== 'past' && canEditEvents && ownsVenue(v.id) && !v.generalAdmission && !v.salesDisabled &&
                         <button className="text-xs hover:underline" onClick={() => { setSelectedVenueId(v.id); setTab('gridmap'); }}>Схема и цены</button>}
-                      {v.active && (
+                      {auth.can('tickets.export') && auth.can('tickets.view') && ownsVenue(v.id) &&
+                        <button className="text-xs text-brand hover:underline" onClick={() => setGuests(v)}>Список гостей</button>}
+                      {list === 'past' && canCreateEvents && canEditEvents && ownsVenue(v.id) &&
+                        <button className="text-xs hover:underline" onClick={() => requestConfirm('Создать копию?',
+                          'Скопируем описание, контакты, постер, цены и схему зала в скрытый черновик без даты и билетов.', async () => {
+                            try {
+                              const copy = await adminRequest<Venue>('venues/' + v.id + '/duplicate','POST');
+                              setVenues(prev => [copy,...prev]);
+                              setVenueSearch('');
+                              setList('upcoming');
+                              startEditVenue(copy);
+                            } catch (e) { toast.error(errMsg(e)); }
+                          })}>Дублировать</button>}
+                      {list !== 'past' && v.active && (
                         <button
                           onClick={() => copyRegistrationLink(v.slug)}
                           className="text-xs text-brand hover:underline"
@@ -1189,7 +1150,7 @@ export function ManagePanel() {
                           Скопировать ссылку
                         </button>
                       )}
-                      {canEditEvents && ownsVenue(v.id) && (
+                      {list !== 'past' && canEditEvents && ownsVenue(v.id) && (
                         <>
                       <button
                         onClick={() => startEditVenue(v)}
@@ -1225,15 +1186,15 @@ export function ManagePanel() {
                       >
                         {v.active ? 'Скрыть' : 'Опубликовать'}
                       </button>
+                      <button className="text-xs text-red-600" onClick={() => requestConfirm('Отменить мероприятие?',
+                        '«' + v.name + '» перейдёт в архив без возможности восстановления. Возвраты оформляются отдельно.', async () => {
+                          try {
+                            const updated = await adminRequest<Venue>('venues/' + v.id + '/cancel','POST');
+                            setVenues(prev => prev.map(item => item.id === v.id ? updated : item));
+                            toast.success('Мероприятие в архиве');
+                          } catch (e) { toast.error(errMsg(e)); }
+                        })}>Отменить мероприятие</button>
                         </>
-                      )}
-                      {canDeleteEvents && ownsVenue(v.id) && (
-                        <button
-                          onClick={() => deleteVenue(v)}
-                          className="text-xs text-red-500 hover:text-red-600"
-                        >
-                          Удалить
-                        </button>
                       )}
                     </div>
                   </div>
@@ -1380,16 +1341,6 @@ export function ManagePanel() {
                             Вернуть деньги
                           </button>
                         )}
-                        {canDeleteTickets && ownsVenue(t.venueId) && (
-                        <button
-                          onClick={() => deleteTicket(t)}
-                          data-testid={`ticket-delete-${t.id}`}
-                          className="px-3 py-2 text-gray-400 hover:text-red-600 transition-colors text-sm rounded-xl hover:bg-red-50"
-                          title="Удалить"
-                        >
-                          🗑
-                        </button>
-                        )}
                       </div>
                     </div>
                   );
@@ -1470,16 +1421,6 @@ export function ManagePanel() {
                                 >
                                   Чек
                                 </button>
-                              )}
-                              {canDeleteTickets && ownsVenue(t.venueId) && (
-                              <button
-                                onClick={() => deleteTicket(t)}
-                          data-testid={`ticket-delete-${t.id}`}
-                                className="px-2 py-1 text-gray-400 hover:text-red-600 transition-colors text-xs rounded-lg hover:bg-red-50"
-                                title="Удалить"
-                              >
-                                🗑
-                              </button>
                               )}
                             </div>
                           </div>
@@ -1571,7 +1512,7 @@ export function ManagePanel() {
           <PromosTab
             venues={venues}
             canEdit={canEditEvents}
-            canDelete={canDeleteEvents}
+            canDelete={canDeleteTemplates}
             canManageGlobal={auth.admin?.isSuperAdmin ?? false}
             ownsVenue={ownsVenue}
           />
@@ -1591,6 +1532,7 @@ export function ManagePanel() {
         <ChangePasswordDialog onClose={() => setShowPasswordDialog(false)} />
       )}
 
+      {guests && <GuestDialog venue={guests} close={() => setGuests(null)} />}
       {checkinPassesVenue && (
         <CheckinPassesDialog venue={checkinPassesVenue} onClose={() => setCheckinPassesVenue(null)} />
       )}

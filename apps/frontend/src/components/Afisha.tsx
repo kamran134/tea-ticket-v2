@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EVENT_VISIBILITY_MS, eventTiming } from '../lib/eventTiming';
 import { api } from '../services/api';
 import type { Venue } from '../types';
 import { EventCard } from './EventCard';
@@ -19,6 +20,16 @@ export function Afisha() {
   useEffect(() => {
     api.getVenues({ upcoming: true }).then(setVenues).catch(() => setLoadFailed(true));
   }, []);
+
+  useEffect(() => {
+    if (!venues?.length) return;
+    const next = Math.min(...venues.map(v => v.date ? Date.parse(v.date) + EVENT_VISIBILITY_MS : Infinity));
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => {
+      setVenues(venues.filter(v => eventTiming(v) !== 'past'));
+    }, Math.min(next - Date.now(), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [venues]);
 
   return (
     <PublicLayout>

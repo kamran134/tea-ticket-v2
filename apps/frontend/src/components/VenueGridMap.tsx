@@ -14,6 +14,7 @@ import { SeatMarker, type SeatVisualStatus } from './seatmap/SeatMarker';
 import { StageBanner } from './seatmap/StageBanner';
 import { MapLegend } from './seatmap/MapLegend';
 import { SelectionPanel, type SelectionItem } from './seatmap/SelectionPanel';
+import { chairGroup } from '../lib/seatGroups';
 import { SeatTooltip } from './seatmap/SeatTooltip';
 import { useDepositDescription } from './Deposits';
 import { useMapZoom } from './seatmap/useMapZoom';
@@ -80,6 +81,7 @@ export function VenueGridMap({
     || Object.values(cartQuantityByTable).some(q => q > 0);
 
   const sheet = useRef<HTMLDialogElement>(null);
+  const [highlight, setHighlight] = useState<string[]>([]);
   const [showCart, setShowCart] = useState(false);
   const [startedWithSeats] = useState(hasSelection);
   const requestClose = useCallback(() => {
@@ -277,12 +279,16 @@ export function VenueGridMap({
       for (const table of tablesByZone[zone.id] ?? []) {
         for (const seat of table.seats ?? []) {
           if (!selectedSet.has(seat.id)) continue;
-          const label = t('register.placeLine', { table: table.number, seat: seat.number });
+          const config = layout?.furniture?.find(t => t.row === table.row && t.col === table.col);
+          const group = chairGroup(table.seats ?? [],seat,config,zone.depositMode === 'WHOLE')
+            .filter(s => selectedSet.has(s.id));
+          if (group[0] !== seat) continue;
+          const label = t('register.placeLine', { table: table.number, seat: group.map(s => s.number).join(', ') });
           items.push({
             id: seat.id,
             label,
-            meta: zone.name,
-            price: zone.price,
+            meta: group.length > 1 ? zone.name + ' × ' + group.length : zone.name,
+            price: zone.price * group.length,
             removeLabel: t('gridMap.removeSeat', { label }),
             onRemove: () => onSeatToggle(zone, seat, table),
           });
@@ -300,7 +306,7 @@ export function VenueGridMap({
       }
     }
     return items;
-  }, [zones, seatsByZone, tablesByZone, selectedSet, cartQuantityByZone, onSeatToggle, onClearZone, onZoneOpen, t]);
+  }, [layout, zones, seatsByZone, tablesByZone, selectedSet, cartQuantityByZone, onSeatToggle, onClearZone, onZoneOpen, t]);
 
   const selectedTotal = selectionItems.reduce((s, i) => s + i.price, 0);
   const pricedQuote = quote && Math.abs(quote.subtotal - selectedTotal) < 0.02 ? quote : null;
@@ -636,7 +642,11 @@ export function VenueGridMap({
             {markers.map(marker => {
               const seat = seats[marker.index];
               if (!seat) return null;
-              const status = seatStatus(seat);
+              const group = chairGroup(seats, seat, config, zone.depositMode === 'WHOLE');
+              const status = group.some(s => s.occupied) ? 'occupied' : seatStatus(seat);
+              const hint = group.length > 1 ? '\n' + t('gridMap.groupHint', {
+                seats: group.map(s => s.number).join(', '), price: formatPrice(zone.price * group.length, currency),
+              }) : '';
               const tooltip = t('gridMap.tableSeatTooltip', {
                 zone: zone.name,
                 table: table.number,
@@ -654,6 +664,7 @@ export function VenueGridMap({
                   shape={marker.shape === 'rect' ? 'rect' : 'circle'}
                   placement="overlay"
                   style={{
+                    outline: tip && highlight.includes(seat.id) ? '3px solid #eaa420' : undefined,
                     left: `${(marker.x / footprint.cols) * 100}%`,
                     top: `${(marker.y / footprint.rows) * 100}%`,
                     width: `${(marker.width / footprint.cols) * 110}%`,
@@ -665,9 +676,12 @@ export function VenueGridMap({
                     seat: seat.number,
                     price: formatPrice(zone.price, currency),
                     status: statusLabel(status),
-                  })}
+                  }) + hint}
                   onToggle={() => onSeatToggle(zone, seat, table)}
-                  onInspect={(el, open) => inspect(el, open, tooltip + depositDescription(zone, '\n'))}
+                  onInspect={(el, open) => {
+                    setHighlight(open && hint ? group.map(s => s.id) : []);
+                    inspect(el, open, tooltip + hint + depositDescription(zone, '\n'));
+                  }}
                 />
               );
             })}

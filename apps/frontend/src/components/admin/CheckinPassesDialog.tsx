@@ -42,7 +42,7 @@ interface IssuedLink {
 
 /**
  * Door-staff links of one event. Whoever opens a link can check guests in to this event
- * only, until midnight after the event day or until the link is revoked here.
+ * only, until two hours after the start or until the link is revoked here.
  */
 export function CheckinPassesDialog({
   venue,
@@ -115,7 +115,7 @@ export function CheckinPassesDialog({
     try {
       await navigator.share({
         title: `Сканер: ${venue.name}`,
-        text: `Ссылка для входа контролёра на «${venue.name}». Действует до полуночи дня мероприятия.`,
+        text: `Ссылка для входа контролёра на «${venue.name}». Действует до истечения двух часов с начала мероприятия.`,
         url: link.url,
       });
     } catch {
@@ -137,7 +137,7 @@ export function CheckinPassesDialog({
           <h3 className="text-lg font-semibold text-gray-800">Ссылки для контролёров</h3>
           <p className="text-sm text-gray-500 mt-1">
             «{venue.name}». По ссылке открывается сканер без входа в админку — только отметка гостей этого
-            мероприятия. Ссылка сгорает в полночь дня мероприятия.
+            мероприятия. Ссылка сгорает через два часа после начала.
           </p>
         </div>
 
